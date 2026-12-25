@@ -3,6 +3,7 @@ import { MAX_CATALOG_ICONS_PER_READ } from '../../repository/appearance/deferred
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalPlainString, OptionalString, requiredString } from '../rpc-param-primitives'
 import { OptionalExecutionHostId } from '../workspaces/worktree-params'
+import { PROJECT_MEMBER_CHECKOUT_MODES } from '../../project/project-config-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
@@ -71,6 +72,7 @@ const ProjectMemberRpc = lazyZodSchema(() =>
     id: requiredString('Missing member ID'),
     displayName: requiredString('Missing member display name'),
     kind: z.enum(['git', 'folder']),
+    checkoutMode: z.enum(PROJECT_MEMBER_CHECKOUT_MODES).optional(),
     repoId: OptionalString,
     sourcePath: OptionalString,
     sourceHostId: OptionalExecutionHostId,

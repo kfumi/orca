@@ -13,7 +13,7 @@ import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/g
 import { submodulePushMode } from './task-folder-submodule-push'
 import { buildComparePrUrl } from './companion-compare-url'
 import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
-import { assertMemberIdentity, reviewedStatus } from './reviewed-member-action'
+import { assertMemberIdentity, resolveMemberGitCwd, reviewedStatus } from './reviewed-member-action'
 
 async function readGitConfigValue(checkoutPath: string, key: string): Promise<string> {
   return (await runTaskFolderGit(checkoutPath, ['config', '--get', key]).catch(() => '')).trim()
@@ -138,8 +138,9 @@ export async function pushFoundCompanionMember(
     member = { ...member, gitMarkerInode: `${marker.dev}:${marker.ino}` }
   }
   await assertMemberIdentity(member)
+  const gitCwd = await resolveMemberGitCwd(member)
   const runMemberGit = async (gitArgs: string[]): Promise<{ stdout: string }> => ({
-    stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
+    stdout: await runTaskFolderGit(gitCwd, gitArgs)
   })
   const branch = await getGitCurrentBranchNameStrict(runMemberGit)
   if (!branch) {
@@ -150,18 +151,12 @@ export async function pushFoundCompanionMember(
   if (branch !== status.branch) {
     throw new Error('The branch changed. Refresh before pushing.')
   }
-  const gitOptions = { wslDistro: parseWslUncPath(member.checkoutPath)?.distro }
+  const gitOptions = { wslDistro: parseWslUncPath(gitCwd)?.distro }
   if (pushTarget) {
     // Prepare the fork without changing upstream before the final reviewed status check.
     pushTarget = pushTarget.remoteUrl
-      ? await prepareWorktreePushTarget(
-          member.checkoutPath,
-          pushTarget,
-          undefined,
-          member.repoId,
-          gitOptions
-        )
-      : await validateGitPushTarget(member.checkoutPath, pushTarget, gitOptions)
+      ? await prepareWorktreePushTarget(gitCwd, pushTarget, undefined, member.repoId, gitOptions)
+      : await validateGitPushTarget(gitCwd, pushTarget, gitOptions)
   }
   const resolution = pushTarget
     ? {
@@ -184,14 +179,13 @@ export async function pushFoundCompanionMember(
     destinationBranch = extractDestinationBranch(safeRefspec, destinationBranch)
   } else {
     effectiveRemote = assertSafeGitArg(
-      resolution.remote ??
-        (await resolveFirstPublishRemote(member.checkoutPath, destinationBranch)),
+      resolution.remote ?? (await resolveFirstPublishRemote(gitCwd, destinationBranch)),
       'remote'
     )
     setUpstream =
       setUpstream ||
       Boolean(resolution.remote) ||
-      !(await hasConfiguredUpstream(member.checkoutPath, destinationBranch))
+      !(await hasConfiguredUpstream(gitCwd, destinationBranch))
     if (resolution.requireAbsentRemoteBranch) {
       pushFlags.push(`--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`)
     }
@@ -204,7 +198,7 @@ export async function pushFoundCompanionMember(
       (pushTarget
         ? upstreamName !== `${effectiveRemote}/${destinationBranch}`
         : !(await matchesConfiguredUpstream(
-            member.checkoutPath,
+            gitCwd,
             sourceRef,
             effectiveRemote,
             destinationBranch,
@@ -221,14 +215,14 @@ export async function pushFoundCompanionMember(
   } else if (forceWithLease && !pushFlags.some((flag) => flag.startsWith('--force-with-lease'))) {
     pushFlags.push('--force-with-lease')
   }
-  const recursion = await submodulePushMode(member.checkoutPath)
+  const recursion = await submodulePushMode(gitCwd)
   const verifyPush = async () => {
     const { headOid } = await reviewedStatus(member, expectedStatus)
     if (!headOid) {
       throw new Error('No reviewed commit to push. Commit changes and refresh before pushing.')
     }
     await assertMemberIdentity(member)
-    if ((await readOperationInProgress(member.checkoutPath, gitOptions)) === 'git am') {
+    if ((await readOperationInProgress(gitCwd, gitOptions)) === 'git am') {
       throw new Error('Finish or abort the git am in progress before pushing.')
     }
     return headOid
@@ -236,7 +230,7 @@ export async function pushFoundCompanionMember(
   if (recursion) {
     // Git forwards the named source to the children. Only the pinned push may publish the parent.
     await verifyPush()
-    await runTaskFolderGit(member.checkoutPath, [
+    await runTaskFolderGit(gitCwd, [
       'push',
       ...pushFlags,
       '--recurse-submodules=only',
@@ -250,7 +244,7 @@ export async function pushFoundCompanionMember(
     pushFlags.push('--recurse-submodules=check')
   }
   const headOid = await verifyPush()
-  await runTaskFolderGit(member.checkoutPath, [
+  await runTaskFolderGit(gitCwd, [
     'push',
     ...pushFlags,
     '--end-of-options',
@@ -263,7 +257,7 @@ export async function pushFoundCompanionMember(
     const writeTrackingKey = (key: string, value: string) =>
       retryOnGitLockContention(async () => {
         await assertMemberIdentity(member)
-        await runTaskFolderGit(member.checkoutPath, [
+        await runTaskFolderGit(gitCwd, [
           'config',
           '--local',
           '--replace-all',
@@ -274,7 +268,7 @@ export async function pushFoundCompanionMember(
     try {
       await writeTrackingKey('remote', effectiveRemote)
       await writeTrackingKey('merge', `refs/heads/${destinationBranch}`)
-      const rebase = await readGitConfigValue(member.checkoutPath, 'branch.autoSetupRebase')
+      const rebase = await readGitConfigValue(gitCwd, 'branch.autoSetupRebase')
       if (/^(remote|always)$/i.test(rebase)) {
         await writeTrackingKey('rebase', 'true')
       }
@@ -286,23 +280,14 @@ export async function pushFoundCompanionMember(
     }
   }
   const pushUrl = (
-    await runTaskFolderGit(member.checkoutPath, [
-      'remote',
-      'get-url',
-      '--push',
-      '--',
-      effectiveRemote
-    ]).catch(() => '')
+    await runTaskFolderGit(gitCwd, ['remote', 'get-url', '--push', '--', effectiveRemote]).catch(
+      () => ''
+    )
   ).trim()
   const remoteUrl =
     pushUrl ||
     (
-      await runTaskFolderGit(member.checkoutPath, [
-        'remote',
-        'get-url',
-        '--',
-        effectiveRemote
-      ]).catch(() => '')
+      await runTaskFolderGit(gitCwd, ['remote', 'get-url', '--', effectiveRemote]).catch(() => '')
     ).trim()
   return {
     branch: destinationBranch,

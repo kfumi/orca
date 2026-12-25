@@ -39,6 +39,7 @@ export async function createFolderWorkspace(
     requestedName: args.branchNameOverride || displayNameRequest.value || args.name,
     baseBranch: args.baseBranch,
     memberBaseBranches: args.memberBaseBranches,
+    memberCheckoutModes: args.memberCheckoutModes,
     selectedGitMemberIds: args.selectedGitMemberIds,
     fallbackId: instanceId
   })

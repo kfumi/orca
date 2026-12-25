@@ -4,6 +4,7 @@ import type { ArchiveHookOverride, ArchiveHookSkipped } from './removal/archive-
 import type { WorkspaceSource } from '../workspace/creation/workspace-source'
 import type { TaskSourceContext } from '../work-items/task-source-context'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
+import type { ProjectMemberCheckoutMode } from '../project/project-config-types'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import type {
   GitPushTarget,
@@ -105,6 +106,8 @@ export type CreateWorktreeArgs = {
   baseBranch?: string
   /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
   memberBaseBranches?: Record<string, string>
+  /** Optional per-member checkout mode overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
+  memberCheckoutModes?: Record<string, ProjectMemberCheckoutMode>
   selectedGitMemberIds?: string[]
   /** Source Control compare target when it differs from the checkout start point. */
   compareBaseRef?: string

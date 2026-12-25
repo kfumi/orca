@@ -1,7 +1,9 @@
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { ProjectMemberCheckoutMode } from '../../../../../shared/project/project-config-types'
 
 type MemberDraft = {
   memberBaseBranches?: Record<string, string>
+  memberCheckoutModes?: Record<string, ProjectMemberCheckoutMode>
   selectedGitMemberIds?: string[]
 }
 
@@ -28,6 +30,24 @@ export function setComposerMemberBaseBranch(
     delete next[memberId]
   }
   drafts.set(projectId, { ...current, memberBaseBranches: next })
+  listeners.notify()
+}
+
+export function setComposerMemberCheckoutMode(
+  projectId: string,
+  memberId: string,
+  mode: ProjectMemberCheckoutMode,
+  memberDefaultMode?: ProjectMemberCheckoutMode
+): void {
+  const current = getComposerMemberDraft(projectId)
+  const next = { ...current.memberCheckoutModes }
+  const normalizedDefault: ProjectMemberCheckoutMode = memberDefaultMode ?? 'worktree'
+  if (mode === normalizedDefault) {
+    delete next[memberId]
+  } else {
+    next[memberId] = mode
+  }
+  drafts.set(projectId, { ...current, memberCheckoutModes: next })
   listeners.notify()
 }
 

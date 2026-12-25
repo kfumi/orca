@@ -1,9 +1,22 @@
+import type { ProjectMemberCheckoutMode } from '../project-config-types'
+
 export type TaskFolderMemberKind = 'git' | 'folder'
+
+export function isInPlaceSymlinkMember(
+  member:
+    | { kind: TaskFolderMemberKind; checkoutMode?: ProjectMemberCheckoutMode }
+    | null
+    | undefined
+): boolean {
+  return member?.kind === 'git' && member.checkoutMode === 'in-place-symlink'
+}
 
 export type TaskFolderMemberInput = {
   memberId: string
   displayName: string
   kind: TaskFolderMemberKind
+  /** How a Git member is materialized ('worktree' by default). */
+  checkoutMode?: ProjectMemberCheckoutMode
   /** Absolute source repo or folder path on the executing host. */
   sourcePath: string
   repoId?: string
@@ -16,6 +29,7 @@ export type PlannedTaskFolderMember = {
   memberId: string
   displayName: string
   kind: TaskFolderMemberKind
+  checkoutMode?: ProjectMemberCheckoutMode
   sourcePath: string
   checkoutPath: string
   relativePath: string
@@ -36,6 +50,8 @@ export type TaskFolderMemberCheckout = {
   memberId: string
   displayName: string
   kind: TaskFolderMemberKind
+  /** Set to 'in-place-symlink' when a Git member checks out a branch in sourcePath and mounts via symlink. */
+  checkoutMode?: ProjectMemberCheckoutMode
   sourcePath: string
   checkoutPath: string
   relativePath: string

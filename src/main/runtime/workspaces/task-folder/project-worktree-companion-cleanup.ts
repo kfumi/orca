@@ -8,7 +8,11 @@ import {
   hostWorktreeTarget,
   type HostWorktreeTarget
 } from '../../../../shared/worktree/host-qualified-identity'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import {
+  isInPlaceSymlinkMember,
+  type TaskFolderMemberCheckout
+} from '../../../../shared/project/task-folder/task-folder-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
@@ -145,10 +149,11 @@ export async function cleanupCompanionMembersForWorktree(args: {
       continue
     }
     try {
-      if (member.kind === 'folder') {
+      if (member.kind === 'folder' || isInPlaceSymlinkMember(member)) {
         if (
           rootIdentity &&
-          path.resolve(member.checkoutPath) !== path.resolve(member.sourcePath) &&
+          normalizeRuntimePathForComparison(path.resolve(member.checkoutPath)) !==
+            normalizeRuntimePathForComparison(path.resolve(member.sourcePath)) &&
           (await assertPathContainedWithoutIntermediateSymlinks(rootIdentity, member.checkoutPath))
         ) {
           const stat = await fs.lstat(member.checkoutPath).catch(() => null)

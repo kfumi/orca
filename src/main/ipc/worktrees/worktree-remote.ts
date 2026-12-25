@@ -22,7 +22,10 @@ import {
 } from '../../host/full-window-broadcast-port'
 import { existsSync } from 'node:fs'
 import { join as joinPath } from 'node:path'
-import { resolveProjectPrimaryMembersForWorktree } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
+import {
+  assertInPlaceMembersAvailable,
+  resolveProjectPrimaryMembersForWorktree
+} from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
 import { taskFolderAnchorBases } from '../../runtime/workspaces/task-folder/task-folder-git'
 import {
   buildChainedTaskFolderSetupScript,
@@ -951,6 +954,7 @@ async function performLocalWorktreeCreate(
       localGitExecOptions.wslDistro
     )
   }
+  await assertInPlaceMembersAvailable(store, anchorMemberPlan)
   const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
     anchorMemberPlan?.anchor,
     args.memberBaseBranches

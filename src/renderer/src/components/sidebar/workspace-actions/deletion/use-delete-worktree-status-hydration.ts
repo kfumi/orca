@@ -14,6 +14,7 @@ import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-st
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { isInPlaceSymlinkMember } from '../../../../../../shared/project/task-folder/task-folder-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { GitStatusResult } from '../../../../../../shared/git/status/git-status-types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
@@ -64,19 +65,26 @@ async function readTaskChanges(
   if (!target || !workspaceRoot || !members?.length) {
     return null
   }
+  // Deleting an in-place-symlink workspace only unlinks the symlink and preserves source repo edits.
+  const removableGitMembers = members.filter(
+    (member) => member.kind === 'git' && !isInPlaceSymlinkMember(member)
+  )
+  if (removableGitMembers.length === 0) {
+    return []
+  }
   const release = await taskStatusSlots.acquire(0, signal)
   try {
     signal.throwIfAborted()
     const { repositories } = await getTaskFolderStatus(
       { target, worktreeId, hostId: hostId ?? null },
-      { workspaceRoot, members }
+      { workspaceRoot, members: removableGitMembers }
     )
     signal.throwIfAborted()
     // A missing checkout or partial response must never appear clean.
     const checked = new Set(repositories.map((repo) => repo.memberId))
     if (
       repositories.some((repo) => repo.error !== undefined) ||
-      members.some((member) => member.kind === 'git' && !checked.has(member.memberId))
+      removableGitMembers.some((member) => !checked.has(member.memberId))
     ) {
       return null
     }
@@ -116,9 +124,10 @@ export function useDeleteWorktreeStatusHydration({
             identity: getWorktreeHostIdentity(target),
             isMainWorktree: target.isMainWorktree,
             taskFolderRoot: target.taskFolderRoot,
-            members: target.taskFolderMembers?.map(({ memberId, checkoutPath }) => [
+            members: target.taskFolderMembers?.map(({ memberId, checkoutPath, checkoutMode }) => [
               memberId,
-              checkoutPath
+              checkoutPath,
+              checkoutMode
             ]),
             isFolderWorkspace: isFolderWorkspaceDelete(repoMap, target),
             context: resolveDeleteTargetGitContext(target, repos)

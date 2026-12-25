@@ -23,6 +23,7 @@ import type { TaskSourceContext } from '../../../../shared/work-items/task-sourc
 import type { WorktreeStartupDraftPaste } from '../startup/runtime-worktree-agent-startup'
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { RuntimeRepoSelector } from '../catalog/runtime-repo-selector'
+import type { ProjectMemberCheckoutMode } from '../../../../shared/project/project-config-types'
 
 export type RuntimeManagedWorktreeCreateArgs = {
   /** Its caller gave up: no startup agent spawns and no startup prompt is sent after this aborts. */
@@ -37,6 +38,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   navigation?: RuntimeNavigationTarget
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
+  memberCheckoutModes?: Record<string, ProjectMemberCheckoutMode>
   selectedGitMemberIds?: string[]
   compareBaseRef?: string
   branchNameOverride?: string

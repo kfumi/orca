@@ -1,6 +1,9 @@
 import { lstat, stat } from 'node:fs/promises'
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import {
+  isInPlaceSymlinkMember,
+  type TaskFolderMemberCheckout
+} from '../../../../shared/project/task-folder/task-folder-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   CheckoutIdentityRefusal,
@@ -80,6 +83,7 @@ export async function assertCompanionMembersCleanForRemoval(args: {
   for (const member of args.members) {
     if (
       member.kind !== 'git' ||
+      isInPlaceSymlinkMember(member) ||
       (normalizedAnchor !== null && path.resolve(member.checkoutPath) === normalizedAnchor)
     ) {
       continue

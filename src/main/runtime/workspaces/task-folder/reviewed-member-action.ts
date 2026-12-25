@@ -1,6 +1,10 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import {
+  isInPlaceSymlinkMember,
+  type TaskFolderMemberCheckout
+} from '../../../../shared/project/task-folder/task-folder-types'
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
 import { bulkPathspecCommands } from '../../../git/source-control/git-pathspec'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
@@ -14,6 +18,10 @@ async function canonicalGitDir(
   return fs.realpath(path.resolve(cwd, await runTaskFolderGit(cwd, ['rev-parse', flag])))
 }
 
+export async function resolveMemberGitCwd(member: TaskFolderMemberCheckout): Promise<string> {
+  return isInPlaceSymlinkMember(member) ? fs.realpath(member.checkoutPath) : member.checkoutPath
+}
+
 export async function assertMemberIdentity(member: TaskFolderMemberCheckout): Promise<void> {
   const { checkoutPath, sourcePath, gitMarkerInode, gitdirPath } = member
   const [dir, marker] = await Promise.all([
@@ -23,20 +31,42 @@ export async function assertMemberIdentity(member: TaskFolderMemberCheckout): Pr
   const changed = new Error(
     'The repository checkout has been replaced. Check the task folder before continuing.'
   )
+  let validCheckoutDir = dir.isDirectory()
+  let gitCwd = checkoutPath
+  if (isInPlaceSymlinkMember(member)) {
+    const normalizedCheckout = normalizeRuntimePathForComparison(path.resolve(checkoutPath))
+    const normalizedSource = normalizeRuntimePathForComparison(path.resolve(sourcePath))
+    if (normalizedCheckout !== normalizedSource) {
+      if (!dir.isSymbolicLink()) {
+        throw changed
+      }
+      const [checkoutReal, sourceReal, targetStat] = await Promise.all([
+        fs.realpath(checkoutPath),
+        fs.realpath(sourcePath),
+        fs.stat(checkoutPath)
+      ])
+      validCheckoutDir =
+        normalizeRuntimePathForComparison(checkoutReal) ===
+          normalizeRuntimePathForComparison(sourceReal) && targetStat.isDirectory()
+      gitCwd = checkoutReal
+    } else {
+      gitCwd = await fs.realpath(checkoutPath)
+    }
+  }
   if (
-    !dir.isDirectory() ||
+    !validCheckoutDir ||
     !(marker.isFile() || marker.isDirectory()) ||
     (gitMarkerInode && !companionMarkerInodeMatches(gitMarkerInode, marker.ino))
   ) {
     throw changed
   }
   const [expected, actual] = gitdirPath
-    ? await Promise.all([fs.realpath(gitdirPath), canonicalGitDir(checkoutPath, '--git-dir')])
+    ? await Promise.all([fs.realpath(gitdirPath), canonicalGitDir(gitCwd, '--git-dir')])
     : await Promise.all([
         canonicalGitDir(sourcePath, '--git-common-dir'),
-        canonicalGitDir(checkoutPath, '--git-common-dir')
+        canonicalGitDir(gitCwd, '--git-common-dir')
       ])
-  if (expected !== actual) {
+  if (normalizeRuntimePathForComparison(expected) !== normalizeRuntimePathForComparison(actual)) {
     throw changed
   }
 }
@@ -100,6 +130,7 @@ export async function prepareReviewedCommit(
     throw new Error('Review the staged changes before committing.')
   }
   if (!committedStagedOnly) {
+    const gitCwd = await resolveMemberGitCwd(member)
     if (args.stageAllIfIndexEmpty === false) {
       throw new Error('No staged changes to commit')
     }
@@ -108,18 +139,12 @@ export async function prepareReviewedCommit(
     if (!selected.size || [...selected].some((file) => !reviewed.has(file) || file.endsWith('/'))) {
       throw new Error('Select files from the current changes before committing.')
     }
-    for (const command of bulkPathspecCommands(
-      ['add', '--'],
-      [...selected],
-      member.checkoutPath,
-      {},
-      'git'
-    )) {
+    for (const command of bulkPathspecCommands(['add', '--'], [...selected], gitCwd, {}, 'git')) {
       await assertMemberIdentity(member)
-      await runTaskFolderGit(member.checkoutPath, command)
+      await runTaskFolderGit(gitCwd, command)
     }
     // Reject concurrent staging or a reviewed file replaced by a directory.
-    const staged = await runTaskFolderGit(member.checkoutPath, [
+    const staged = await runTaskFolderGit(gitCwd, [
       'diff',
       '--cached',
       '--no-renames',
@@ -129,7 +154,7 @@ export async function prepareReviewedCommit(
     const indexPaths = staged.split('\0').filter((_, i) => i % 2 === 1)
     const indexed = new Set(indexPaths)
     const unstageable = await unchangedGitlinks(
-      member.checkoutPath,
+      gitCwd,
       [...selected].filter((file) => !indexed.has(file))
     )
     if (
@@ -145,7 +170,7 @@ export async function prepareReviewedCommit(
     }
     if (
       (await getGitCurrentBranchNameStrict(async (gitArgs) => ({
-        stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
+        stdout: await runTaskFolderGit(gitCwd, gitArgs)
       }))) !== status.branch
     ) {
       throw new Error('The branch changed. Review the staged files before committing.')

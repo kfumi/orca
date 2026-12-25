@@ -1,10 +1,15 @@
 import { useState } from 'react'
 import { ExternalLink, Folder, GitBranch, Globe, Trash2 } from 'lucide-react'
-import type { ProjectMember } from '../../../../../../shared/project/project-types'
+import type {
+  ProjectMember,
+  ProjectMemberCheckoutMode
+} from '../../../../../../shared/project/project-types'
+import { isInPlaceSymlinkMember } from '../../../../../../shared/project/task-folder/task-folder-types'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 
@@ -16,7 +21,11 @@ type ProjectMemberCardProps = {
   cannotRemove: boolean
   saving: boolean
   onRemove: () => void
-  onUpdateDefaults?: (updates: { defaultRemote?: string; defaultBaseBranch?: string }) => void
+  onUpdateDefaults?: (updates: {
+    defaultRemote?: string
+    defaultBaseBranch?: string
+    checkoutMode?: ProjectMemberCheckoutMode
+  }) => void
 }
 
 type RecognizedRemote = {
@@ -142,6 +151,11 @@ export function ProjectMemberCard({
                 ? t('settings.project.members.badgeFolder', 'Folder')
                 : t('settings.project.members.badgeGit', 'Git')}
             </SettingsBadge>
+            {!isAnchor && isInPlaceSymlinkMember(member) ? (
+              <SettingsBadge tone="muted">
+                {t('settings.project.members.badgeInPlaceSymlink', 'In-place symlink')}
+              </SettingsBadge>
+            ) : null}
             {isAnchor ? (
               <SettingsBadge tone="muted">
                 {t('settings.project.members.badgeInitial', 'Initial')}
@@ -227,6 +241,40 @@ export function ProjectMemberCard({
                   )}
                 />
               </label>
+              {!isAnchor ? (
+                <div className="flex items-center gap-1.5 text-2xs text-muted-foreground">
+                  <span>{t('settings.project.members.checkoutModeLabel', 'Checkout')}</span>
+                  <Select
+                    value={member.checkoutMode ?? 'worktree'}
+                    onValueChange={(value) => {
+                      const nextMode: ProjectMemberCheckoutMode =
+                        value === 'in-place-symlink' ? 'in-place-symlink' : 'worktree'
+                      if (nextMode !== (member.checkoutMode ?? 'worktree')) {
+                        onUpdateDefaults({ checkoutMode: nextMode })
+                      }
+                    }}
+                    disabled={saving}
+                  >
+                    <SelectTrigger
+                      size="xs"
+                      aria-label={t(
+                        'settings.project.members.checkoutModeAria',
+                        'Workspace checkout mode'
+                      )}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="worktree">
+                        {t('settings.project.members.checkoutModeWorktree', 'Worktree')}
+                      </SelectItem>
+                      <SelectItem value="in-place-symlink">
+                        {t('settings.project.members.checkoutModeInPlaceSymlink', 'In-place')}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>

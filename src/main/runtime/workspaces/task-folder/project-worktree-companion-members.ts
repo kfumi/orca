@@ -5,11 +5,12 @@ import path from 'node:path'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import type { ProjectMemberCheckoutMode } from '../../../../shared/project/project-config-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type {
-  TaskFolderMemberCheckout,
-  TaskFolderRecord
+import {
+  isInPlaceSymlinkMember,
+  type TaskFolderMemberCheckout
 } from '../../../../shared/project/task-folder/task-folder-types'
 import {
   copyCompanionIncludedFiles,
@@ -18,10 +19,15 @@ import {
 } from './task-folder-include-copy'
 import {
   addTaskFolderGitMember,
+  captureGitCheckoutIdentity,
   rollbackTaskFolderItems,
-  runTaskFolderGit,
   type TaskFolderRollbackItem
 } from './task-folder-git'
+import {
+  materializeFolderMember,
+  materializeInPlaceSymlinkGitMember,
+  writeTaskFolderManifest
+} from './in-place-symlink-member'
 import { linkNestedCompanion } from './link-nested-companion'
 import { assignUniqueSegments } from './member-folder-names'
 
@@ -29,6 +35,7 @@ export type ResolvedWorktreeMember = {
   memberId: string
   displayName: string
   kind: 'git' | 'folder'
+  checkoutMode?: ProjectMemberCheckoutMode
   sourcePath: string
   repoId?: string
   defaultRemote?: string
@@ -51,7 +58,13 @@ export function resolveProjectPrimaryMembersForWorktree(
     getRepo: Store['getRepo']
   },
   repo: Repo,
-  { selectedGitMemberIds }: { selectedGitMemberIds?: readonly string[] } = {}
+  {
+    selectedGitMemberIds,
+    memberCheckoutModes
+  }: {
+    selectedGitMemberIds?: readonly string[]
+    memberCheckoutModes?: Record<string, ProjectMemberCheckoutMode>
+  } = {}
 ): ProjectMultiMemberWorktreePlan | null {
   const anchorHostId = getRepoExecutionHostId(repo)
   const setup = store
@@ -106,10 +119,15 @@ export function resolveProjectPrimaryMembersForWorktree(
       anchorIndex = resolved.length
     }
     const memberDefaultBase = member.defaultBaseBranch ?? linkedRepo?.worktreeBaseRef
+    // Git-rooted project anchors own the primary worktree lifecycle and stay in worktree mode.
+    const requestedCheckoutMode = memberCheckoutModes?.[member.id] ?? member.checkoutMode
+    const effectiveCheckoutMode =
+      member.kind === 'git' && !(isAnchor && !folderAnchor) ? requestedCheckoutMode : undefined
     resolved.push({
       memberId: member.id,
       displayName: member.displayName,
       kind: member.kind,
+      ...(effectiveCheckoutMode ? { checkoutMode: effectiveCheckoutMode } : {}),
       sourcePath,
       ...(member.repoId ? { repoId: member.repoId } : {}),
       ...(member.defaultRemote ? { defaultRemote: member.defaultRemote } : {}),
@@ -141,6 +159,12 @@ export function resolveProjectPrimaryMembersForWorktree(
   return { projectId: project.id, anchor, companions }
 }
 
+export {
+  assertInPlaceMembersAvailable,
+  type InPlaceConflictMetaEntry,
+  type InPlaceConflictStore
+} from './in-place-symlink-member'
+
 export async function materializeCompanionMembersForWorktree(args: {
   plan: ProjectMultiMemberWorktreePlan
   taskRootPath: string
@@ -148,6 +172,7 @@ export async function materializeCompanionMembersForWorktree(args: {
   branchName: string
   memberBaseBranches?: Record<string, string>
   refreshRemoteBase?: boolean
+  checkoutExistingBranch?: boolean
 }): Promise<{
   taskFolderId: string
   staleBaseWarning?: string
@@ -182,26 +207,44 @@ export async function materializeCompanionMembersForWorktree(args: {
       await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
 
       if (companion.kind === 'folder') {
-        const linked = await fs
-          .symlink(
-            companion.sourcePath,
-            checkoutPath,
-            process.platform === 'win32' ? 'junction' : 'dir'
-          )
-          .then(() => true)
-          .catch(() => false)
-        if (linked) {
-          rollbacks.push({ kind: 'folder', sourcePath: companion.sourcePath, checkoutPath })
+        const folderResult = await materializeFolderMember(
+          companion,
+          checkoutPath,
+          companion.segment
+        )
+        if (folderResult.rollback) {
+          rollbacks.push(folderResult.rollback)
         }
-        members.push({
+        members.push(folderResult.checkout)
+        extraRoots.push(folderResult.extraRoot)
+        continue
+      }
+
+      if (isInPlaceSymlinkMember(companion)) {
+        const materialized = await materializeInPlaceSymlinkGitMember({
           memberId: companion.memberId,
           displayName: companion.displayName,
-          kind: 'folder',
           sourcePath: companion.sourcePath,
-          checkoutPath: linked ? checkoutPath : companion.sourcePath,
-          relativePath: companion.segment
+          checkoutPath,
+          relativePath: companion.segment,
+          repoId: companion.repoId,
+          branchName,
+          memberOverrideBase: memberBaseBranches?.[companion.memberId],
+          memberDefaultBase: companion.defaultBaseBranch,
+          memberDefaultRemote: companion.defaultRemote,
+          refreshRemoteBase: args.refreshRemoteBase,
+          allowExistingBranch: args.checkoutExistingBranch,
+          onWarning: (warning) => warnings.push(warning)
         })
-        extraRoots.push(companion.sourcePath)
+        rollbacks.push(materialized.rollback)
+        await linkNestedCompanion(
+          plan.anchor.sourcePath,
+          anchorCheckoutPath,
+          companion.sourcePath,
+          materialized.checkout.checkoutPath
+        )
+        members.push(materialized.checkout)
+        extraRoots.push(materialized.extraRoot)
         continue
       }
 
@@ -231,12 +274,7 @@ export async function materializeCompanionMembersForWorktree(args: {
         checkoutPath
       )
 
-      const rawGitDir = (
-        await runTaskFolderGit(checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
-      ).trim()
-      const gitdirPath = rawGitDir ? path.resolve(checkoutPath, rawGitDir) : undefined
-      const markerStat = await fs.lstat(path.join(checkoutPath, '.git')).catch(() => null)
-      const gitMarkerInode = markerStat ? `${markerStat.dev}:${markerStat.ino}` : undefined
+      const { gitdirPath, gitMarkerInode } = await captureGitCheckoutIdentity(checkoutPath)
 
       members.push({
         memberId: companion.memberId,
@@ -254,22 +292,14 @@ export async function materializeCompanionMembersForWorktree(args: {
       })
     }
 
-    const now = Date.now()
-    const record: TaskFolderRecord = {
+    await writeTaskFolderManifest({
       id: taskFolderId,
       projectId: plan.projectId,
       taskRootPath,
       branchName,
       members,
-      extraRoots,
-      createdAt: now,
-      updatedAt: now
-    }
-    await fs.writeFile(
-      path.join(taskRootPath, '.orca-task-folder.json'),
-      JSON.stringify(record, null, 2),
-      'utf8'
-    )
+      extraRoots
+    })
     return {
       ...(warnings.length ? { staleBaseWarning: warnings.join(' ') } : {}),
       taskFolderId,

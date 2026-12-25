@@ -165,6 +165,7 @@ export function planTaskFolderLayout(
       memberId: member.memberId,
       displayName: member.displayName,
       kind: member.kind,
+      ...(member.checkoutMode ? { checkoutMode: member.checkoutMode } : {}),
       sourcePath: member.sourcePath,
       checkoutPath,
       relativePath,

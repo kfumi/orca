@@ -3,7 +3,12 @@ import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-st
 import type { GitPushLease, GitPushTarget } from '../../../../shared/worktree/types'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { assertMemberIdentity, prepareReviewedCommit } from './reviewed-member-action'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import {
+  assertMemberIdentity,
+  prepareReviewedCommit,
+  resolveMemberGitCwd
+} from './reviewed-member-action'
 import { gitReportedPath, literalPathspec } from '../../../git/source-control/git-pathspec'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
@@ -25,9 +30,11 @@ export function findCompanionGitMember(
 ): TaskFolderMemberCheckout | undefined {
   const members =
     readWorktreeMetaForHost(store, worktreeId, LOCAL_EXECUTION_HOST_ID)?.taskFolderMembers ?? []
-  const targetPath = path.resolve(memberRootPath)
+  const targetPath = normalizeRuntimePathForComparison(path.resolve(memberRootPath))
   return members.find(
-    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
+    (entry) =>
+      entry.kind === 'git' &&
+      normalizeRuntimePathForComparison(path.resolve(entry.checkoutPath)) === targetPath
   )
 }
 
@@ -56,32 +63,29 @@ export async function commitCompanionMember(args: {
   return onMember(member, true, async () => {
     const committedStagedOnly = await prepareReviewedCommit(member, args)
     await assertMemberIdentity(member)
-    const branch = await runTaskFolderGit(member.checkoutPath, [
+    const gitCwd = await resolveMemberGitCwd(member)
+    const branch = await runTaskFolderGit(gitCwd, [
       'symbolic-ref',
       '--quiet',
       '--short',
       'HEAD'
     ]).catch(() => null)
-    await runTaskFolderGit(member.checkoutPath, ['commit', '-m', trimmedMessage])
-    const hash = await runTaskFolderGit(member.checkoutPath, ['rev-parse', 'HEAD'])
+    await runTaskFolderGit(gitCwd, ['commit', '-m', trimmedMessage])
+    const hash = await runTaskFolderGit(gitCwd, ['rev-parse', 'HEAD'])
     const snapshot = await collectMultiRepoWorkspaceStatus({
       workspaceRoot: member.checkoutPath,
       explicitMembers: [member],
       discoverNested: false
     }).catch(() => null)
-    const currentHash = await runTaskFolderGit(member.checkoutPath, ['rev-parse', 'HEAD']).catch(
-      () => null
-    )
-    const currentBranch = await runTaskFolderGit(member.checkoutPath, [
+    const currentHash = await runTaskFolderGit(gitCwd, ['rev-parse', 'HEAD']).catch(() => null)
+    const currentBranch = await runTaskFolderGit(gitCwd, [
       'symbolic-ref',
       '--quiet',
       '--short',
       'HEAD'
     ]).catch(() => null)
     return {
-      commitHash: (
-        await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--short', hash.trim()])
-      ).trim(),
+      commitHash: (await runTaskFolderGit(gitCwd, ['rev-parse', '--short', hash.trim()])).trim(),
       committedStagedOnly,
       ...(branch &&
       currentBranch === branch &&
@@ -146,9 +150,10 @@ export async function getCompanionFileDiff(args: {
   }
   return onMember(member, args.wakeWslDistro === true, async () => {
     await assertMemberIdentity(member)
-    const normalizedRel = checkedDiffPath(args.filePath, member.checkoutPath)
+    const gitCwd = await resolveMemberGitCwd(member)
+    const normalizedRel = checkedDiffPath(args.filePath, gitCwd)
     if (args.untracked) {
-      const rootReal = await fs.realpath(member.checkoutPath)
+      const rootReal = await fs.realpath(gitCwd)
       const candidate = path.join(rootReal, ...normalizedRel.split('/'))
       // Resolve parent links for containment, but preview a final symlink as Git stores it.
       const parent = await fs.realpath(path.dirname(candidate))
@@ -176,15 +181,13 @@ export async function getCompanionFileDiff(args: {
       return { diff: `--- /dev/null\n+++ b/${normalizedRel}\n${lines.join('\n')}${suffix}` }
     }
 
-    const pathspec = literalPathspec(normalizedRel, member.checkoutPath, {})
+    const pathspec = literalPathspec(normalizedRel, gitCwd, {})
     const stagedPaths = [pathspec]
     if (args.oldPath) {
-      stagedPaths.push(
-        literalPathspec(checkedDiffPath(args.oldPath, member.checkoutPath), member.checkoutPath, {})
-      )
+      stagedPaths.push(literalPathspec(checkedDiffPath(args.oldPath, gitCwd), gitCwd, {}))
     }
     const [stagedDiff, unstagedDiff] = await Promise.all([
-      runTaskFolderGit(member.checkoutPath, [
+      runTaskFolderGit(gitCwd, [
         '-c',
         'core.quotePath=false',
         '-c',
@@ -199,7 +202,7 @@ export async function getCompanionFileDiff(args: {
         '--',
         ...stagedPaths
       ]),
-      runTaskFolderGit(member.checkoutPath, [
+      runTaskFolderGit(gitCwd, [
         '-c',
         'core.quotePath=false',
         '-c',

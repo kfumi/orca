@@ -59,6 +59,7 @@ export type QuickCreationRequestInput = {
   selectedRepoIsGit: boolean
   baseBranch: string | undefined
   memberBaseBranches?: Record<string, string>
+  memberCheckoutModes?: WorktreeCreationRequest['memberCheckoutModes']
   selectedGitMemberIds?: string[]
   compareBaseRef: string | undefined
   setupDecision: SetupDecision
@@ -99,6 +100,11 @@ export type QuickCreationRequestInput = {
   setupOnly: boolean
 }
 
+export type QuickCreationMemberDraft = Pick<
+  WorktreeCreationRequest,
+  'memberBaseBranches' | 'memberCheckoutModes' | 'selectedGitMemberIds'
+>
+
 export type QuickSubmitOptions = {
   onLegacyPreparationFailure?: (error: unknown) => void
   setupOnly?: boolean
@@ -117,6 +123,12 @@ export function buildQuickCreationRequest(
           Object.entries(input.memberBaseBranches).filter(([id]) => selection.has(id))
         )
       : input.memberBaseBranches
+  const memberCheckoutModes =
+    selection && input.memberCheckoutModes
+      ? Object.fromEntries(
+          Object.entries(input.memberCheckoutModes).filter(([id]) => selection.has(id))
+        )
+      : input.memberCheckoutModes
   return {
     repoId: input.repoId,
     ...(input.ephemeralVmRecipe ? { ephemeralVmRecipe: input.ephemeralVmRecipe } : {}),
@@ -133,6 +145,9 @@ export function buildQuickCreationRequest(
     ...(input.selectedGitMemberIds ? { selectedGitMemberIds: input.selectedGitMemberIds } : {}),
     ...(memberBaseBranches && Object.keys(memberBaseBranches).length > 0
       ? { memberBaseBranches }
+      : {}),
+    ...(memberCheckoutModes && Object.keys(memberCheckoutModes).length > 0
+      ? { memberCheckoutModes }
       : {}),
     ...(input.selectedRepoIsGit && input.compareBaseRef
       ? { compareBaseRef: input.compareBaseRef }

@@ -10,51 +10,13 @@ import {
   persistWorktreeCreationBase,
   trackSameNameRemoteBase
 } from '../../../git/worktrees/creation/worktree-add'
-import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
-export type TaskFolderRollbackItem = {
-  kind: 'git' | 'folder'
-  sourcePath: string
-  checkoutPath: string
-  createdBranch?: string
-}
-
-export async function rollbackTaskFolderItems(
-  items: readonly TaskFolderRollbackItem[],
-  taskRootPath?: string
-): Promise<void> {
-  const normalizedRoot = taskRootPath ? path.resolve(taskRootPath) : null
-  for (const item of items.toReversed()) {
-    try {
-      if (item.kind === 'folder') {
-        await removeSymlinkOrJunction(item.checkoutPath)
-      } else {
-        await runTaskFolderGit(item.sourcePath, [
-          'worktree',
-          'remove',
-          '--force',
-          '--',
-          item.checkoutPath
-        ])
-        if (item.createdBranch && !item.createdBranch.startsWith('-')) {
-          await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
-            () => undefined
-          )
-        }
-      }
-      if (normalizedRoot) {
-        let dir = path.dirname(path.resolve(item.checkoutPath))
-        while (dir !== normalizedRoot && dir.startsWith(`${normalizedRoot}${path.sep}`)) {
-          await fs.rmdir(dir).catch(() => undefined)
-          dir = path.dirname(dir)
-        }
-      }
-    } catch {
-      // Best-effort rollback for partial failures.
-    }
-  }
-}
+export {
+  rollbackTaskFolderItems,
+  type InPlacePreviousRef,
+  type TaskFolderRollbackItem
+} from './task-folder-rollback'
 
 export async function runTaskFolderGit(cwd: string, args: readonly string[]): Promise<string> {
   // Every member worktree (plain-folder and Git-anchored) is added here; a WSL host's Windows
@@ -145,7 +107,7 @@ export async function taskFolderBranchExists(
   }
 }
 
-type MemberBase = {
+export type TaskFolderMemberBaseOptions = {
   repoPath: string
   memberDisplayName: string
   memberOverrideBase?: string
@@ -155,6 +117,8 @@ type MemberBase = {
   refreshRemoteBase?: boolean
   onWarning?: (warning: string) => void
 }
+
+type MemberBase = TaskFolderMemberBaseOptions
 
 /** The refs a member's base name can mean, in the order they are tried. */
 export function taskFolderBaseCandidates(ref: string | undefined, remote: string): string[] {
@@ -270,6 +234,54 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
   return undefined
 }
 
+export async function resolveMemberStartPoint(args: MemberBase): Promise<{
+  base: string | undefined
+  upstream: string | undefined
+  startPoint: string | undefined
+}> {
+  const base = await resolveTaskFolderMemberBaseRef(args)
+  const upstream = !base && args.refreshRemoteBase ? await refreshedMemberUpstream(args) : undefined
+  return { base, upstream, startPoint: base ?? upstream }
+}
+
+export async function persistMemberBranchTracking(
+  checkoutCwd: string,
+  repoPath: string,
+  branch: string,
+  base: string | undefined,
+  upstream: string | undefined
+): Promise<void> {
+  const wslDistro = parseWslUncPath(checkoutCwd)?.distro
+  const options = wslDistro ? { wslDistro } : {}
+  if (upstream) {
+    // The source repo's HEAD may lack these commits; branch cleanup needs a ref that has them.
+    await persistWorktreeCreationBase(checkoutCwd, branch, upstream, options)
+  }
+  if (base?.startsWith('refs/remotes/')) {
+    const remoteTrackingBase = await resolveRemoteTrackingBase(repoPath, base, options)
+    await trackSameNameRemoteBase(checkoutCwd, branch, base.slice('refs/remotes/'.length), base, {
+      ...options,
+      remoteTrackingBase: remoteTrackingBase ?? undefined
+    })
+  }
+}
+
+export async function captureGitCheckoutIdentity(checkoutCwd: string): Promise<{
+  gitdirPath?: string
+  gitMarkerInode?: string
+}> {
+  const rawGitDir = (
+    await runTaskFolderGit(checkoutCwd, ['rev-parse', '--git-dir']).catch(() => '')
+  ).trim()
+  const gitdirPath = rawGitDir ? path.resolve(checkoutCwd, rawGitDir) : undefined
+  const markerStat = await fs.lstat(path.join(checkoutCwd, '.git')).catch(() => null)
+  const gitMarkerInode = markerStat ? `${markerStat.dev}:${markerStat.ino}` : undefined
+  return {
+    ...(gitdirPath ? { gitdirPath } : {}),
+    ...(gitMarkerInode ? { gitMarkerInode } : {})
+  }
+}
+
 /** Returns the base ref the member's branch started from, if one was named. */
 export async function addTaskFolderGitMember(
   args: MemberBase & {
@@ -283,9 +295,7 @@ export async function addTaskFolderGitMember(
       `Branch "${branch}" already exists in "${args.memberDisplayName}". Choose a different branch name.`
     )
   }
-  const base = await resolveTaskFolderMemberBaseRef(args)
-  const upstream = !base && args.refreshRemoteBase ? await refreshedMemberUpstream(args) : undefined
-  const startPoint = base ?? upstream
+  const { base, upstream, startPoint } = await resolveMemberStartPoint(args)
   await runTaskFolderGit(args.repoPath, [
     'worktree',
     'add',
@@ -296,21 +306,6 @@ export async function addTaskFolderGitMember(
     args.checkoutPath,
     ...(startPoint ? [startPoint] : [])
   ])
-  const wslDistro = parseWslUncPath(args.checkoutPath)?.distro
-  const options = wslDistro ? { wslDistro } : {}
-  if (upstream) {
-    // The source repo's HEAD may lack these commits; branch cleanup needs a ref that has them.
-    await persistWorktreeCreationBase(args.checkoutPath, branch, upstream, options)
-  }
-  if (base?.startsWith('refs/remotes/')) {
-    const remoteTrackingBase = await resolveRemoteTrackingBase(args.repoPath, base, options)
-    await trackSameNameRemoteBase(
-      args.checkoutPath,
-      branch,
-      base.slice('refs/remotes/'.length),
-      base,
-      { ...options, remoteTrackingBase: remoteTrackingBase ?? undefined }
-    )
-  }
+  await persistMemberBranchTracking(args.checkoutPath, args.repoPath, branch, base, upstream)
   return base
 }

@@ -1,8 +1,8 @@
 import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
 import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
+import { assertTaskFolderMembersReadyForCreate } from '../task-folder/in-place-symlink-member'
 import { resolveTaskFolderForCheckout } from '../task-folder/task-folder-initial-commits'
-import { assertTaskFolderGitMembersShareRootFilesystem } from '../task-folder/task-folder-wsl-member-placement'
 import { taskFolderAnchorBases } from '../task-folder/task-folder-git'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
@@ -132,7 +132,8 @@ async function performRuntimeLocalWorktreeCreate<T>(
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
-  assertTaskFolderGitMembersShareRootFilesystem(
+  await assertTaskFolderMembersReadyForCreate(
+    store,
     anchorMemberPlan,
     () => computeWorkspaceRoot(repo.path, pathSettings),
     gitExecOptions.wslDistro

@@ -30,6 +30,8 @@ export type CreateWorktreeCallOptions = {
   branchIntent?: CreateWorktreeArgs['branchIntent']
   /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
   memberBaseBranches?: Record<string, string>
+  /** Optional per-member checkout mode overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
+  memberCheckoutModes?: CreateWorktreeArgs['memberCheckoutModes']
   selectedGitMemberIds?: string[]
   /** Captured before background preparation so navigation cannot retarget creation. */
   executionHostId?: ExecutionHostId
@@ -109,6 +111,9 @@ function sharedCreateFields(
       : {}),
     ...(options?.memberBaseBranches && Object.keys(options.memberBaseBranches).length > 0
       ? { memberBaseBranches: options.memberBaseBranches }
+      : {}),
+    ...(options?.memberCheckoutModes && Object.keys(options.memberCheckoutModes).length > 0
+      ? { memberCheckoutModes: options.memberCheckoutModes }
       : {}),
     ...(request.compareBaseRef ? { compareBaseRef: request.compareBaseRef } : {}),
     ...(attempt.branchNameOverride ? { branchNameOverride: attempt.branchNameOverride } : {}),

@@ -1,10 +1,20 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import type { ProjectMember } from '../../../../../shared/project/project-types'
+import type {
+  ProjectMember,
+  ProjectMemberCheckoutMode
+} from '../../../../../shared/project/project-types'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   getRepoExecutionHostId,
@@ -17,6 +27,7 @@ import {
   clearComposerMemberBaseBranches,
   getComposerMemberDraft,
   setComposerMemberBaseBranch,
+  setComposerMemberCheckoutMode,
   setComposerGitMembers,
   subscribeComposerMemberBaseBranches
 } from './composer-member-base-branches-draft'
@@ -106,15 +117,16 @@ export function ComposerMemberBaseBranchesSection({
     return null
   }
 
-  const selectable =
-    !isVm &&
-    !isWebClientLocation() &&
-    anchorRepo &&
-    getRepoExecutionHostId(anchorRepo) === LOCAL_EXECUTION_HOST_ID &&
-    gitMembers.length > 1
+  const isLocalNonVm =
+    !isVm && Boolean(anchorRepo && getRepoExecutionHostId(anchorRepo) === LOCAL_EXECUTION_HOST_ID)
+  const selectable = isLocalNonVm && !isWebClientLocation() && gitMembers.length > 1
   const selected = new Set(drafts.selectedGitMemberIds ?? gitMembers.map((member) => member.id))
   const included = gitMembers.filter((member) => selected.has(member.id))
-  const overrideCount = included.filter((member) => drafts.memberBaseBranches?.[member.id]).length
+  const overrideCount = included.filter(
+    (member) =>
+      Boolean(drafts.memberBaseBranches?.[member.id]) ||
+      Boolean(drafts.memberCheckoutModes?.[member.id])
+  ).length
   const count = included.length
   return (
     <div className="rounded-lg border border-border bg-muted/20">
@@ -195,6 +207,44 @@ export function ComposerMemberBaseBranchesSection({
                     {member.displayName}
                   </span>
                 </label>
+                {!isVm && member !== anchor ? (
+                  <Select
+                    value={
+                      drafts.memberCheckoutModes?.[member.id] ?? member.checkoutMode ?? 'worktree'
+                    }
+                    onValueChange={(value) => {
+                      const nextMode: ProjectMemberCheckoutMode =
+                        value === 'in-place-symlink' ? 'in-place-symlink' : 'worktree'
+                      setComposerMemberCheckoutMode(
+                        activeProjectId,
+                        member.id,
+                        nextMode,
+                        member.checkoutMode
+                      )
+                    }}
+                    disabled={!checked}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      className="h-7 w-28 shrink-0"
+                      aria-label={t(
+                        'newWorkspace.memberBaseBranches.memberCheckoutModeAria',
+                        'Checkout mode for {{name}}',
+                        { name: member.displayName }
+                      )}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="worktree">
+                        {t('newWorkspace.memberBaseBranches.checkoutModeWorktreeShort', 'Worktree')}
+                      </SelectItem>
+                      <SelectItem value="in-place-symlink">
+                        {t('newWorkspace.memberBaseBranches.checkoutModeInPlaceShort', 'In-place')}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                ) : null}
                 <Input
                   type="text"
                   density="compact"
@@ -206,7 +256,7 @@ export function ComposerMemberBaseBranchesSection({
                     setComposerMemberBaseBranch(activeProjectId, member.id, event.target.value)
                   }
                   placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
-                  className="w-2/5 max-w-48"
+                  className="w-1/3 max-w-40"
                   aria-label={t(
                     'newWorkspace.memberBaseBranches.memberInputAria',
                     'Base branch for {{name}}',

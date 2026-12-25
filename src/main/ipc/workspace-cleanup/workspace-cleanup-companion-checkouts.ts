@@ -1,6 +1,9 @@
 import path from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
+import {
+  isInPlaceSymlinkMember,
+  type TaskFolderMemberCheckout
+} from '../../../shared/project/task-folder/task-folder-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
@@ -24,7 +27,9 @@ export function listCompanionCheckouts(
     areWorktreePathsEqual(member.checkoutPath, workspace.path)
   const anchor = members.find(isAnchor)
   return members
-    .filter((member) => member.kind === 'git' && !isAnchor(member))
+    .filter(
+      (member) => member.kind === 'git' && !isInPlaceSymlinkMember(member) && !isAnchor(member)
+    )
     .map((member) => {
       const paths = [member.checkoutPath]
       if (anchor) {

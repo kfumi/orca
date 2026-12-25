@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import type { ProjectMemberCheckoutMode } from '../../../../shared/project/project-config-types'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import {
   getRepoExecutionHostId,
@@ -17,7 +18,11 @@ import {
   sanitizeWorktreeBranchSegments
 } from '../../../ipc/worktrees/paths/worktree-name-sanitization'
 import { foldLatinAccents } from '../../../../shared/text/latin-accent-folding'
-import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-companion-members'
+import {
+  assertInPlaceMembersAvailable,
+  resolveProjectPrimaryMembersForWorktree,
+  type InPlaceConflictStore
+} from './project-worktree-companion-members'
 import { assertTaskFolderInitialCommits } from './task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from './task-folder-wsl-member-placement'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
@@ -83,13 +88,15 @@ export async function resolvePlainFolderTaskRootPath(args: {
 
 /** Materializes a plain-folder multi-repo TaskFolder when the folder repo belongs to a local multi-repo Project; returns null otherwise. */
 export async function maybeMaterializePlainFolderTaskFolder(args: {
-  store: Parameters<typeof resolveProjectPrimaryMembersForWorktree>[0]
+  store: Parameters<typeof resolveProjectPrimaryMembersForWorktree>[0] & InPlaceConflictStore
   repo: Repo
   settings: WorktreePathSettingsInput
   requestedName?: string
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
+  memberCheckoutModes?: Record<string, ProjectMemberCheckoutMode>
   selectedGitMemberIds?: string[]
+  branchIntent?: 'open-existing' | 'open-existing-v2' | 'create-new' | 'create-exact'
   fallbackId: string
 }): Promise<{
   taskFolderId: string
@@ -107,6 +114,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   assertTaskFolderGitMembersShareRootFilesystem(plan, () =>
     computeWorkspaceRoot(args.repo.path, getWorktreePathSettings(args.repo, args.settings))
   )
+  await assertInPlaceMembersAvailable(args.store, plan)
   await assertTaskFolderInitialCommits(plan, args)
   const { taskRootPath, branchName } = await resolvePlainFolderTaskRootPath({
     repo: args.repo,
@@ -120,7 +128,9 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     branchName,
     baseBranch: args.baseBranch,
     refreshRemoteBase: args.settings.refreshLocalBaseRefOnWorktreeCreate,
-    memberBaseBranches: args.memberBaseBranches
+    memberBaseBranches: args.memberBaseBranches,
+    checkoutExistingBranch:
+      args.branchIntent === 'open-existing' || args.branchIntent === 'open-existing-v2'
   })
 }
 

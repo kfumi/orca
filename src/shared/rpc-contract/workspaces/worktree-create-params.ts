@@ -9,6 +9,7 @@ import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspa
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { AgentArgs, LaunchPreferences } from '../terminal/agent-session-params'
 import { LaunchSourceParam } from '../agent-launch/launch-source-param'
+import { PROJECT_MEMBER_CHECKOUT_MODES } from '../../project/project-config-types'
 import { CrossStoreParentRefSchema, WorkspaceBotOwnerSchema } from './cross-store-parent-params'
 import {
   OptionalBoolean,
@@ -50,6 +51,10 @@ export const WorktreeCreate = lazyZodSchema(() =>
             .refine((value) => !value.startsWith('-'), 'Invalid git ref')
         )
         .refine((record) => Object.keys(record).length <= 128, 'Too many member base branches')
+        .optional(),
+      memberCheckoutModes: z
+        .record(z.string().trim().min(1).max(256), z.enum(PROJECT_MEMBER_CHECKOUT_MODES))
+        .refine((record) => Object.keys(record).length <= 128, 'Too many member checkout modes')
         .optional(),
       compareBaseRef: OptionalString,
       branchNameOverride: OptionalString,

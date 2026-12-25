@@ -16,6 +16,8 @@ export type {
   ProjectCloudTarget
 } from './cloud/project-cloud-target-types'
 
+export { PROJECT_MEMBER_CHECKOUT_MODES } from './project-config-types'
+
 export type {
   ProjectAgentDefaults,
   ProjectAwsSecretsManagerConnector,
@@ -24,6 +26,7 @@ export type {
   ProjectMcpServerEntry,
   ProjectMcpServerOverride,
   ProjectMember,
+  ProjectMemberCheckoutMode,
   ProjectMemberKind,
   ProjectOnePasswordConnector,
   ProjectSecretConnectorsConfig,

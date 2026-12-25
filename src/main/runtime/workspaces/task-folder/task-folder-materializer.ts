@@ -1,16 +1,25 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type {
-  PlannedTaskFolderMember,
-  TaskFolderMemberCheckout,
-  TaskFolderMemberInput,
-  TaskFolderRecord
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import {
+  isInPlaceSymlinkMember,
+  type PlannedTaskFolderMember,
+  type TaskFolderMemberCheckout,
+  type TaskFolderMemberInput,
+  type TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
 import { planTaskFolderLayout } from '../../../../shared/project/task-folder/task-folder-layout-plan'
 import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
-import { isTaskFolderGitDirty, runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
+import {
+  isTaskFolderGitDirty,
+  rollbackTaskFolderItems,
+  runTaskFolderGit,
+  taskFolderBranchExists,
+  type TaskFolderRollbackItem
+} from './task-folder-git'
+import { materializeInPlaceSymlinkGitMember } from './in-place-symlink-member'
 
 export type CreateTaskFolderOptions = {
   id?: string
@@ -23,20 +32,13 @@ export type CreateTaskFolderOptions = {
   forceMultiRepoLayout?: boolean
 }
 
-type CreatedRollbackItem = {
-  kind: 'git' | 'folder'
-  sourcePath: string
-  checkoutPath: string
-  createdBranch?: string
-}
-
 async function materializeMember(
   member: PlannedTaskFolderMember,
   branchName: string,
   includePaths: readonly string[] | undefined
 ): Promise<{
   checkout: TaskFolderMemberCheckout
-  rollback: CreatedRollbackItem
+  rollback: TaskFolderRollbackItem
   extraRoot?: string
 }> {
   await fs.mkdir(path.dirname(member.checkoutPath), { recursive: true })
@@ -82,6 +84,20 @@ async function materializeMember(
     }
   }
 
+  if (isInPlaceSymlinkMember(member)) {
+    return materializeInPlaceSymlinkGitMember({
+      memberId: member.memberId,
+      displayName: member.displayName,
+      sourcePath: member.sourcePath,
+      checkoutPath: member.checkoutPath,
+      relativePath: member.relativePath,
+      repoId: member.repoId,
+      requestedBaseBranch: member.baseRef,
+      branchName,
+      allowExistingBranch: true
+    })
+  }
+
   const existingBranch = await taskFolderBranchExists(member.sourcePath, branchName)
   const addArgs = existingBranch
     ? ['worktree', 'add', member.checkoutPath, branchName]
@@ -90,7 +106,7 @@ async function materializeMember(
       : ['worktree', 'add', '-b', branchName, member.checkoutPath]
   await runTaskFolderGit(member.sourcePath, addArgs)
 
-  const rollback: CreatedRollbackItem = {
+  const rollback: TaskFolderRollbackItem = {
     kind: 'git',
     sourcePath: member.sourcePath,
     checkoutPath: member.checkoutPath,
@@ -115,37 +131,10 @@ async function materializeMember(
 }
 
 async function rollbackCreatedItems(
-  items: readonly CreatedRollbackItem[],
+  items: readonly TaskFolderRollbackItem[],
   taskRootPath: string
 ): Promise<void> {
-  for (const item of items.toReversed()) {
-    if (item.kind === 'git') {
-      try {
-        await runTaskFolderGit(item.sourcePath, [
-          'worktree',
-          'remove',
-          '--force',
-          '--',
-          item.checkoutPath
-        ])
-      } catch {
-        // Best-effort rollback; continue cleaning remaining members.
-      }
-      if (item.createdBranch) {
-        try {
-          await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch])
-        } catch {
-          // Ignore if branch was already removed or never created.
-        }
-      }
-    } else if (item.checkoutPath) {
-      try {
-        await removeSymlinkOrJunction(item.checkoutPath)
-      } catch {
-        // Best-effort symlink cleanup.
-      }
-    }
-  }
+  await rollbackTaskFolderItems(items, taskRootPath)
   try {
     await fs.rm(taskRootPath, { recursive: true, force: true })
   } catch {
@@ -168,7 +157,7 @@ export async function createTaskFolderWorkspace(
 
   await fs.mkdir(plan.taskRootPath, { recursive: true })
   const createdCheckouts: TaskFolderMemberCheckout[] = []
-  const rollbackItems: CreatedRollbackItem[] = []
+  const rollbackItems: TaskFolderRollbackItem[] = []
   const extraRoots = new Set<string>(plan.extraRoots)
 
   try {
@@ -237,6 +226,7 @@ export async function attachTaskFolderMember(
     memberId: member.memberId,
     displayName: member.displayName,
     kind: member.kind,
+    ...(member.checkoutMode ? { checkoutMode: member.checkoutMode } : {}),
     sourcePath: member.sourcePath,
     checkoutPath: path.join(record.taskRootPath, ...relPath.split('/')),
     relativePath: relPath,
@@ -267,7 +257,7 @@ export async function detachTaskFolderMember(
   if (!member) {
     throw new Error(`Member not found in TaskFolder: ${memberId}`)
   }
-  if (member.kind === 'git') {
+  if (member.kind === 'git' && !isInPlaceSymlinkMember(member)) {
     if (!options.force && (await isTaskFolderGitDirty(member.checkoutPath))) {
       throw new Error(`Refusing to detach dirty member "${member.displayName}" without force`)
     }
@@ -275,7 +265,10 @@ export async function detachTaskFolderMember(
       ? ['worktree', 'remove', '--force', member.checkoutPath]
       : ['worktree', 'remove', member.checkoutPath]
     await runTaskFolderGit(member.sourcePath, removeArgs)
-  } else if (member.checkoutPath !== member.sourcePath) {
+  } else if (
+    normalizeRuntimePathForComparison(path.resolve(member.checkoutPath)) !==
+    normalizeRuntimePathForComparison(path.resolve(member.sourcePath))
+  ) {
     try {
       await removeSymlinkOrJunction(member.checkoutPath)
     } catch {
@@ -300,7 +293,11 @@ export async function removeTaskFolderWorkspace(
 ): Promise<void> {
   if (!options.force) {
     for (const member of record.members) {
-      if (member.kind === 'git' && (await isTaskFolderGitDirty(member.checkoutPath))) {
+      if (
+        member.kind === 'git' &&
+        !isInPlaceSymlinkMember(member) &&
+        (await isTaskFolderGitDirty(member.checkoutPath))
+      ) {
         throw new Error(
           `Refusing to remove TaskFolder: member "${member.displayName}" has uncommitted changes`
         )
@@ -309,12 +306,15 @@ export async function removeTaskFolderWorkspace(
   }
 
   for (const member of record.members) {
-    if (member.kind === 'git') {
+    if (member.kind === 'git' && !isInPlaceSymlinkMember(member)) {
       const removeArgs = options.force
         ? ['worktree', 'remove', '--force', member.checkoutPath]
         : ['worktree', 'remove', member.checkoutPath]
       await runTaskFolderGit(member.sourcePath, removeArgs)
-    } else if (member.checkoutPath !== member.sourcePath) {
+    } else if (
+      normalizeRuntimePathForComparison(path.resolve(member.checkoutPath)) !==
+      normalizeRuntimePathForComparison(path.resolve(member.sourcePath))
+    ) {
       try {
         await removeSymlinkOrJunction(member.checkoutPath)
       } catch {

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { WorkspaceHookSettingsSchema } from '../../../shared/workspace-setup/hooks/workspace-hook-settings-schema'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { PROJECT_MEMBER_CHECKOUT_MODES } from '../../../shared/project/project-config-types'
 
 export const ProjectGroupCreateArgs = lazyZodSchema(() =>
   z.object({
@@ -75,6 +76,7 @@ const ProjectMemberIpcArgs = lazyZodSchema(() =>
     id: z.string().min(1),
     displayName: z.string().min(1),
     kind: z.enum(['git', 'folder']),
+    checkoutMode: z.enum(PROJECT_MEMBER_CHECKOUT_MODES).optional(),
     repoId: z.string().min(1).optional(),
     sourcePath: z.string().min(1).optional(),
     sourceHostId: IpcExecutionHostId.optional(),

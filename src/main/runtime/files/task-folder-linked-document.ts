@@ -5,6 +5,7 @@ import {
   type DocPreviewFileTarget
 } from '../../../shared/document-preview/doc-preview-file-access'
 import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { isInPlaceSymlinkMember } from '../../../shared/project/task-folder/task-folder-types'
 import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { excludesLooseFiles } from '../workspaces/task-folder/link-loose-files'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -97,7 +98,7 @@ export async function isTaskFolderLinkedDocument(
 
   const members = worktree.taskFolderMembers ?? []
   const owner = members.find((member) => isDescendantOrEqualExact(entryPath, member.checkoutPath))
-  if (owner && owner.kind !== 'folder') {
+  if (owner && owner.kind !== 'folder' && !isInPlaceSymlinkMember(owner)) {
     return false
   }
   const link = owner?.checkoutPath ?? boundaryPath

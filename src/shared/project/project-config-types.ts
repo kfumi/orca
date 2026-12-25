@@ -4,10 +4,16 @@ import type { ProjectProviderIdentity } from './project-types'
 
 export type ProjectMemberKind = 'git' | 'folder'
 
+export const PROJECT_MEMBER_CHECKOUT_MODES = ['worktree', 'in-place-symlink'] as const
+
+export type ProjectMemberCheckoutMode = (typeof PROJECT_MEMBER_CHECKOUT_MODES)[number]
+
 export type ProjectMember = {
   id: string
   displayName: string
   kind: ProjectMemberKind
+  /** How a Git member is materialized in new Task Folders ('worktree' by default). */
+  checkoutMode?: ProjectMemberCheckoutMode
   /** Optional registered Repo id when linked to an existing host repo row. */
   repoId?: string
   /** Optional host path when added directly from disk without creating a separate top-level Repo. */

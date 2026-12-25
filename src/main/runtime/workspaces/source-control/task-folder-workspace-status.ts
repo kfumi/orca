@@ -1,7 +1,10 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../shared/project/source-control/multi-repo-source-control-types'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import {
+  isInPlaceSymlinkMember,
+  type TaskFolderMemberCheckout
+} from '../../../../shared/project/task-folder/task-folder-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -155,7 +158,10 @@ async function collectStatus(
             refusedMembers.set(member.memberId, wslBlockedDistroError(blocked))
             return member
           }
-          const authorized = await authorizeAsync(member.checkoutPath, { allowMissing: true })
+          const authorized = await authorizeAsync(member.checkoutPath, {
+            allowMissing: true,
+            allowSymlinkLeaf: isInPlaceSymlinkMember(member)
+          })
           // Preserve the caller's checkoutPath spelling so symlinked ancestors (e.g. /var -> /private/var)
           // still match WorktreeMeta.taskFolderMembers and anchorCheckoutPath in Source Control actions.
           return authorized ? member : null

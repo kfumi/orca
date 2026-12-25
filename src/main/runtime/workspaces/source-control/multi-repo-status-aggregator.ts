@@ -10,10 +10,14 @@ import type {
   MultiRepoRepositoryStatus,
   MultiRepoWorkspaceStatusSnapshot
 } from '../../../../shared/project/source-control/multi-repo-source-control-types'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import {
+  isInPlaceSymlinkMember,
+  type TaskFolderMemberCheckout
+} from '../../../../shared/project/task-folder/task-folder-types'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { discoverNestedGitRoots, type NestedGitDiscoveryOptions } from './nested-git-root-discovery'
+import { parsePorcelainV2Status } from './porcelain-v2-status-parser'
 
 export type CollectMultiRepoStatusOptions = {
   workspaceRoot: string
@@ -25,95 +29,9 @@ export type CollectMultiRepoStatusOptions = {
   refusedMembers?: ReadonlyMap<string, Error>
 }
 
-type StatusCandidate = DiscoveredGitRepoRoot & { refusal?: Error }
+type StatusCandidate = DiscoveredGitRepoRoot & { refusal?: Error; allowSymlinkRoot?: boolean }
 
 const MAX_STATUS_CONCURRENCY = 4
-
-function parsePorcelainV2Status(stdout: string): {
-  branch: string | null
-  headOid?: string
-  upstream: string | null
-  ahead: number
-  behind: number
-  changes: MultiRepoFileChange[]
-} {
-  let branch: string | null = null
-  let headOid: string | undefined
-  let upstream: string | null = null
-  let ahead = 0
-  let behind = 0
-  const changes: MultiRepoFileChange[] = []
-
-  const tokens = stdout.split('\0')
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i]
-    if (!token) {
-      continue
-    }
-    if (token.startsWith('# branch.oid ')) {
-      const oid = token.slice('# branch.oid '.length)
-      if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)) {
-        headOid = oid
-      }
-      continue
-    }
-    if (token.startsWith('# branch.head ')) {
-      const value = token.slice('# branch.head '.length).trim()
-      branch = value === '(detached)' ? null : value
-      continue
-    }
-    if (token.startsWith('# branch.upstream ')) {
-      upstream = token.slice('# branch.upstream '.length).trim() || null
-      continue
-    }
-    if (token.startsWith('# branch.ab ')) {
-      const match = token.slice('# branch.ab '.length).match(/^\+(\d+)\s+-(\d+)/)
-      if (match) {
-        ahead = Number(match[1])
-        behind = Number(match[2])
-      }
-      continue
-    }
-    if (token.startsWith('? ')) {
-      changes.push({
-        path: token.slice(2),
-        indexStatus: '?',
-        worktreeStatus: '?',
-        staged: false,
-        unstaged: true,
-        untracked: true
-      })
-      continue
-    }
-    if (token.startsWith('1 ') || token.startsWith('2 ') || token.startsWith('u ')) {
-      const xy = token.slice(2, 4)
-      const indexStatus = xy[0] ?? '.'
-      const worktreeStatus = xy[1] ?? '.'
-      const parts = token.split(' ')
-      const filePath = token.startsWith('1 ')
-        ? parts.slice(8).join(' ')
-        : token.startsWith('2 ')
-          ? parts.slice(9).join(' ')
-          : parts.slice(10).join(' ')
-      // Rename/copy entries ('2 ') emit the original path as the next NUL-delimited token.
-      const oldPath = token.startsWith('2 ') ? tokens[++i] : undefined
-      if (filePath) {
-        changes.push({
-          path: filePath,
-          ...(oldPath ? { oldPath } : {}),
-          ...(token.startsWith('u ') ? { unmerged: true } : {}),
-          indexStatus,
-          worktreeStatus,
-          staged: indexStatus !== '.',
-          unstaged: worktreeStatus !== '.',
-          untracked: false
-        })
-      }
-    }
-  }
-
-  return { branch, headOid, upstream, ahead, behind, changes }
-}
 
 async function statusToken(
   root: string,
@@ -185,7 +103,7 @@ function failedRepoStatus(root: DiscoveredGitRepoRoot, error: unknown): MultiRep
 }
 
 async function queryRepoStatus(
-  root: DiscoveredGitRepoRoot,
+  root: StatusCandidate,
   ceilingDir?: string
 ): Promise<MultiRepoRepositoryStatus> {
   try {
@@ -196,21 +114,26 @@ async function queryRepoStatus(
         fs.lstat(root.rootPath),
         fs.lstat(path.join(root.rootPath, '.git'))
       ])
-      if (!dir.isDirectory() || (!marker.isFile() && !marker.isDirectory())) {
+      const validDir = root.allowSymlinkRoot
+        ? dir.isDirectory() ||
+          (dir.isSymbolicLink() && (await fs.stat(root.rootPath)).isDirectory())
+        : dir.isDirectory()
+      if (!validDir || (!marker.isFile() && !marker.isDirectory())) {
         throw new Error('The member checkout is unavailable.')
       }
     }
+    const gitCwd = root.allowSymlinkRoot ? await safeRealpath(root.rootPath) : root.rootPath
     const result = await runProcess({
       program: 'git',
       args: [
-        ...windowsLongPathGitArgs(root.rootPath),
+        ...windowsLongPathGitArgs(gitCwd),
         'status',
         '--porcelain=v2',
         '--branch',
         '-uall',
         '-z'
       ],
-      cwd: root.rootPath,
+      cwd: gitCwd,
       // Read-only polls must not take index.lock while a commit's `git add` runs.
       env: gitOptionalLocksDisabledEnv(
         ceilingDir ? { ...process.env, GIT_CEILING_DIRECTORIES: ceilingDir } : process.env
@@ -233,7 +156,7 @@ async function queryRepoStatus(
       relativePath: root.relativePath,
       displayName: root.displayName,
       ...(root.memberId ? { memberId: root.memberId } : {}),
-      statusToken: await statusToken(root.rootPath, result.stdout, parsed.changes),
+      statusToken: await statusToken(gitCwd, result.stdout, parsed.changes),
       ...parsed
     }
   } catch (error) {
@@ -271,12 +194,14 @@ export async function collectMultiRepoWorkspaceStatus(
       continue
     }
     seenRealPaths.add(real)
+    const inPlaceSymlink = isInPlaceSymlinkMember(member)
     candidates.push({
       rootPath: member.checkoutPath,
       relativePath: member.relativePath,
       displayName: member.displayName,
-      isWorktreeOrSubmodule: true,
+      isWorktreeOrSubmodule: !inPlaceSymlink,
       memberId: member.memberId,
+      ...(inPlaceSymlink ? { allowSymlinkRoot: true } : {}),
       ...(refusal ? { refusal } : {})
     })
   }

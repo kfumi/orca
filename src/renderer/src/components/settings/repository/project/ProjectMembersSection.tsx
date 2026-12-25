@@ -374,19 +374,26 @@ export function ProjectMembersSection({
                 saving={saving}
                 onRemove={() => handleRemoveMember(member.id)}
                 onUpdateDefaults={(updates) => {
-                  const nextMembers = members.map((entry) =>
-                    entry.id === member.id
-                      ? {
-                          ...entry,
-                          ...(updates.defaultRemote
-                            ? { defaultRemote: updates.defaultRemote }
-                            : { defaultRemote: undefined }),
-                          ...(updates.defaultBaseBranch
-                            ? { defaultBaseBranch: updates.defaultBaseBranch }
-                            : { defaultBaseBranch: undefined })
-                        }
-                      : entry
-                  )
+                  const nextMembers: ProjectMember[] = members.map((entry) => {
+                    if (entry.id !== member.id) {
+                      return entry
+                    }
+                    const nextDefaultRemote =
+                      'defaultRemote' in updates ? updates.defaultRemote : entry.defaultRemote
+                    const nextDefaultBaseBranch =
+                      'defaultBaseBranch' in updates
+                        ? updates.defaultBaseBranch
+                        : entry.defaultBaseBranch
+                    const nextCheckoutMode =
+                      'checkoutMode' in updates ? updates.checkoutMode : entry.checkoutMode
+                    return {
+                      ...entry,
+                      defaultRemote: nextDefaultRemote || undefined,
+                      defaultBaseBranch: nextDefaultBaseBranch || undefined,
+                      checkoutMode:
+                        nextCheckoutMode === 'in-place-symlink' ? 'in-place-symlink' : undefined
+                    }
+                  })
                   void persistMembers(nextMembers)
                 }}
               />

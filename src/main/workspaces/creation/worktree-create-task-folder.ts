@@ -26,7 +26,8 @@ export async function materializeTaskFolderAroundAnchor(
   try {
     return await materializeCompanionMembersForWorktree({
       ...members,
-      anchorCheckoutPath: anchor.checkoutPath
+      anchorCheckoutPath: anchor.checkoutPath,
+      checkoutExistingBranch: anchor.checkoutExistingBranch
     })
   } catch (error) {
     await removeAnchorCheckout(anchor)

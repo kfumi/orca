@@ -127,6 +127,7 @@ validation-screenshots/
 
 test-results/
 playwright-report/
+.vitest/
 
 # Claude Code settings are machine-local.
 **/.claude/settings.local.json
