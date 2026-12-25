@@ -10,13 +10,13 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   computeWorkspaceRoot,
   getWorktreePathSettings
-} from '../../../ipc/worktrees/paths/worktree-logic'
+} from '../../../workspaces/paths/worktree-logic'
 import {
   clampTaskNameSegment,
   finishWorktreeBranchSegment,
   finishWorktreeNameSegment,
   sanitizeWorktreeBranchSegments
-} from '../../../ipc/worktrees/paths/worktree-name-sanitization'
+} from '../../../workspaces/paths/worktree-name-sanitization'
 import { foldLatinAccents } from '../../../../shared/text/latin-accent-folding'
 import {
   assertInPlaceMembersAvailable,

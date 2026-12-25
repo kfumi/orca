@@ -14,7 +14,7 @@ import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import {
   clearComposerMemberBaseBranches,
   getComposerMemberDraft
-} from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
+} from '@/lib/workspace/creation/composer-member-base-branches-draft'
 import {
   buildQuickCreationRequest,
   quickLaunchRoutes,
@@ -54,7 +54,6 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
     selectedRepoIsGit,
     selectedRepoIsRemote,
     selectedRepoTarget,
-    selectedRepoStartupShell,
     selectedWorkspaceTarget,
     settings,
     sparseEnabled,
@@ -175,7 +174,6 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         executionHostId: selectedRepoExecutionHostId,
         settings,
         launchHost: selectedRepoAgentLaunchFact,
-        shell: selectedRepoStartupShell,
         isRemote: selectedRepoIsRemote,
         telemetrySource,
         route: launch.agentLaunchRoute,
@@ -310,7 +308,6 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       selectedRepoIsGit,
       selectedRepoIsRemote,
       selectedRepoTarget,
-      selectedRepoStartupShell,
       selectedWorkspaceTarget,
       settings,
       sparseEnabled,

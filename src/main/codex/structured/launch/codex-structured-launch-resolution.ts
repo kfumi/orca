@@ -48,9 +48,8 @@ import { resolveCodexCommandAsync } from '../../../codex-cli/command'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
-import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
+import * as launchArgs from './codex-structured-launch-args'
 import { codexReadOnlyThreadConfig } from '../prompts/codex-read-only-thread-config'
-import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -62,7 +61,7 @@ import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-root
 import {
   nothingExchangedOn,
   type SavedProviderTurnReads
-} from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+} from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 
 export type CodexStructuredLaunchPartDeps = {
@@ -181,7 +180,7 @@ export function codexStructuredLaunchPart(
     if (basis.targetAccount) {
       await checkNamedEnvironment(basis, environment)
     }
-    const args = codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
+    const args = launchArgs.codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const resumeThreadId = head?.handle.nativeId ?? null
     // Match the first turn's model to avoid duplicate prompt injection on a model switch.
@@ -233,9 +232,13 @@ export function codexStructuredLaunchPart(
       basis.projectMemberDirsInstruction?.()
     ])
     const developerInstructions = appendInstructionSection(
-      await basis.instructions(linkedSkillsSection(linkedSkills.projects, [])),
+      await basis.instructions(linkedSkillsSection(linkedSkills, [])),
       memberDirsInstruction
     )
+    // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
+    // Its tools may take the daemon's front unless the run is kept on a shared server, which has
+    // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
+    // A passive reattach asks too: without a front, a kept agent's tools read as ending with this app.
     const offered = await basis.toolServers(!configuredProgram && !kept)
     const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
       ...(await agentOwnMcpServerNames(
@@ -243,7 +246,7 @@ export function codexStructuredLaunchPart(
         { ...environment, CODEX_HOME: codexHome, ORCA_CODEX_HOME: undefined },
         launchDirectory
       )),
-      ...codexArgsMcpServerNames(args)
+      ...launchArgs.codexArgsMcpServerNames(args)
     ])
     if (offered.front !== null && !tools.usesRelay) {
       pinProviderRelayFront(record.sessionId, null)
@@ -251,12 +254,13 @@ export function codexStructuredLaunchPart(
     const threadConfig = basis.readOnly
       ? codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
-        ? await import('../../../bots/bot-tools-codex').then(async (m) =>
-            m.codexBotToolsThreadConfig(
-              tools,
-              await m.readCodexStdioToolNames(codexHome),
-              record.sessionId
-            )
+        ? await import('../../../bots/tools/bot-tools-codex').then(
+            async ({ codexBotToolsThreadConfig, readCodexStdioToolNames }) =>
+              codexBotToolsThreadConfig(
+                tools,
+                await readCodexStdioToolNames(codexHome),
+                record.sessionId
+              )
           )
         : null
     // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
@@ -282,8 +286,7 @@ export function codexStructuredLaunchPart(
         ...(configuredProgram ? { customCommand: true } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
-        // Before the user's args: a later -c table replaces this one, so their hooks.state wins.
-        args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
+        args: launchArgs.codexAppServerArgs(prefixArgs, codexHome, args, Boolean(basis.readOnly)),
         codexHome: accountHome.path,
         launchAccount,
         ...(checkNamed ? { checkNamed } : {}),
@@ -305,9 +308,7 @@ export function codexStructuredLaunchPart(
           ? {
               linkedSkillsRoot: linkedSkills.root.skillsRoot,
               linkedSkillsRefused: () =>
-                basis.linkedSkillsRefused(
-                  linkedSkillsSection(linkedSkills.projects, linkedSkills.projects)
-                )
+                basis.linkedSkillsRefused(linkedSkillsSection(linkedSkills, linkedSkills.projects))
             }
           : {}),
         ...(threadConfig ? { threadConfig } : {}),

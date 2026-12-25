@@ -14,6 +14,7 @@ import {
   isInPlaceSymlinkMember,
   type TaskFolderMemberCheckout
 } from '../../../../shared/project/task-folder/task-folder-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { discoverNestedGitRoots, type NestedGitDiscoveryOptions } from './nested-git-root-discovery'
@@ -25,7 +26,7 @@ export type CollectMultiRepoStatusOptions = {
   discoveryOptions?: NestedGitDiscoveryOptions
   /** Set false when explicitMembers alone should be inspected without filesystem scanning. */
   discoverNested?: boolean
-  /** Members the caller found in a blocked WSL distro, by memberId: reported, never touched (E9). */
+  /** Members the caller found in a blocked WSL distro, by memberId: reported, never touched. */
   refusedMembers?: ReadonlyMap<string, Error>
 }
 
@@ -98,7 +99,7 @@ function failedRepoStatus(root: DiscoveredGitRepoRoot, error: unknown): MultiRep
     ahead: 0,
     behind: 0,
     changes: [],
-    error: error instanceof Error ? error.message : String(error)
+    error: errorMessage(error)
   }
 }
 
@@ -107,7 +108,7 @@ async function queryRepoStatus(
   ceilingDir?: string
 ): Promise<MultiRepoRepositoryStatus> {
   try {
-    // A status poll is no user act: a member in a stopped WSL distro reports it, untouched (E9).
+    // A status poll is no user act: a member in a stopped WSL distro reports it, untouched.
     await assertWslUncPathRunning(root.rootPath)
     if (root.memberId) {
       const [dir, marker] = await Promise.all([
@@ -165,7 +166,7 @@ async function queryRepoStatus(
 }
 
 async function safeRealpath(targetPath: string): Promise<string> {
-  // Resolving a path in a stopped WSL distro over 9P would start it (E9).
+  // Resolving a path in a stopped WSL distro over 9P would start it.
   if (await blockedWslDistroForPath(targetPath)) {
     return targetPath
   }
@@ -187,7 +188,7 @@ export async function collectMultiRepoWorkspaceStatus(
     if (member.kind !== 'git') {
       continue
     }
-    // The caller's verdict holds even if the distro starts mid-poll: a poll never asks twice (E9).
+    // The caller's verdict holds even if the distro starts mid-poll: a poll never asks twice.
     const refusal = options.refusedMembers?.get(member.memberId)
     const real = refusal ? member.checkoutPath : await safeRealpath(member.checkoutPath)
     if (seenRealPaths.has(real)) {

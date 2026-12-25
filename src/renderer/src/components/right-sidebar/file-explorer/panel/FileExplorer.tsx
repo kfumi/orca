@@ -1,7 +1,8 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import React, { useCallback, useId, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/index'
-import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getWorkspaceFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { getRouteForLocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
@@ -42,7 +43,10 @@ import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
 import { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
 import { useFileExplorerTree } from '../tree/useFileExplorerTree'
 import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
-import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
+import {
+  fileExplorerOwnerReadOnly,
+  type FileExplorerOperationOwner
+} from '../tree/file-explorer-types'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import { useFileExplorerVisibleRowProjection } from '../tree/useFileExplorerVisibleRowProjection'
@@ -56,24 +60,24 @@ import { appStoreActions } from '@/store/actions'
 
 /** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
 function FileExplorerFiles({
+  owner,
   selectedMember
 }: {
+  owner: FileExplorerOperationOwner
   selectedMember?: DefaultWorkspaceProjectMember | null
 }): React.JSX.Element {
   useUiLanguageRevision()
   const { activeWorktreeId, explorerStateKey, isSyntheticMemberRoot, activeWorktree, activeRepo } =
     useFileExplorerEffectiveTarget(selectedMember)
   // An agent's folder shared with this account: browsed and opened here, never changed.
-  const readOnly = useAppStore((s) =>
-    fileExplorerOwnerReadOnly(getFileExplorerOperationOwnerFromState(s, activeWorktreeId))
-  )
-  const runtimeEnvironmentId = useAppStore((s) =>
+  const readOnly = fileExplorerOwnerReadOnly(owner)
+  const runtimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
   )
   const wslHostUnavailable = useWslHostUnavailableReason(activeWorktreeId)
   const stoppedWslHost = useWslHostReadOutage(activeWorktreeId)
   // Why: a folder workspace has no repo row, so only the catalog owner names its SSH host.
-  const openInOwner = useAppStore((s) =>
+  const openInOwner = useAppStoreFields(workspaceOwnerKeys, (s) =>
     getWorkspaceFileRevealOwner(s, activeWorktreeId, {
       connectionId: activeRepo?.connectionId,
       runtimeEnvironmentId
@@ -106,14 +110,11 @@ function FileExplorerFiles({
     rightSidebarOpen,
     worktreePath
   })
-  const isLocalHost = useAppStore(
-    (s) => getFileExplorerOperationOwnerFromState(s, activeWorktreeId).kind === 'local'
-  )
   const listeningFilesWorktreePath = getListeningFileExplorerWorktreePath({
     rightSidebarOpen,
     worktreePath,
     searchActive,
-    isLocalHost
+    isLocalHost: owner.kind === 'local'
   })
   const repoName =
     selectedMember?.displayName ??
@@ -389,8 +390,9 @@ function FileExplorer({ onMount }: { onMount?: () => void }): React.JSX.Element 
   React.useLayoutEffect(() => onMount?.(), [onMount])
   const { projectMembers, selectedMember, nonAnchorMember, handleSelectMember } =
     useFileExplorerProjectMemberSelection()
-  const ownerKey = useAppStore((state) =>
-    JSON.stringify(getFileExplorerOperationOwnerFromState(state, state.activeWorktreeId))
+  const owner = useAppStoreFields(
+    workspaceOwnerKeys,
+    useShallow((state) => getFileExplorerOperationOwnerFromState(state, state.activeWorktreeId))
   )
   // Different hosts can expose the same path; their explorer caches must have separate lifetimes.
   return (
@@ -403,7 +405,8 @@ function FileExplorer({ onMount }: { onMount?: () => void }): React.JSX.Element 
         />
       ) : null}
       <FileExplorerFilesMemo
-        key={`${ownerKey}:${nonAnchorMember?.path ?? ''}`}
+        key={`${JSON.stringify(owner)}:${nonAnchorMember?.path ?? ''}`}
+        owner={owner}
         selectedMember={nonAnchorMember}
       />
     </div>

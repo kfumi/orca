@@ -29,7 +29,7 @@ export type MultiRepoStatusRequest = {
   discoverNested?: boolean
   maxDepth?: number
   ignoreRelativePaths?: string[]
-  /** The user's Refresh: it may start the stopped WSL distros the root and members live in (E9). */
+  /** The user's Refresh: it may start the stopped WSL distros the root and members live in. */
   wakeWslDistro?: boolean
 }
 
@@ -69,7 +69,7 @@ export async function collectAuthorizedMultiRepoStatus(
   const members =
     statusMembers(meta?.taskFolderMembers, args.memberRootPath) ??
     (meta ? [] : (args.explicitMembers ?? []))
-  // An offline bridge project is never started, and its distro must not be either (E9).
+  // An offline bridge project is never started, and its distro must not be either.
   const paths = [root, ...members.map((member) => member.checkoutPath)].filter(
     (entry): entry is string => !!entry && !wslBridgeOfflineSubjectOfPath(entry)
   )
@@ -97,7 +97,7 @@ async function collectStatus(
   const canonicalRoots = (
     await Promise.all(
       allowedRoots.map(async (root) =>
-        // A root in a stopped WSL distro stays as written: resolving it over 9P would start it (E9).
+        // A root in a stopped WSL distro stays as written: resolving it over 9P would start it.
         (await blockedWslDistroForPath(root)) ? root : fs.realpath(root).catch(() => null)
       )
     )
@@ -107,7 +107,7 @@ async function collectStatus(
     candidate: string,
     options?: AuthorizeOptions
   ): Promise<string | null> => {
-    // A status poll is no user act: a workspace root in a stopped WSL distro is refused untouched (E9).
+    // A status poll is no user act: a workspace root in a stopped WSL distro is refused untouched.
     await assertWslUncPathRunning(candidate)
     const stat = await fs.lstat(candidate).catch(() => null)
     if (!stat) {
@@ -136,7 +136,7 @@ async function collectStatus(
     return real
   }
 
-  // Members in a blocked WSL distro, by memberId; the collector reports these without touching them (E9).
+  // Members in a blocked WSL distro, by memberId; the collector reports these without touching them.
   const refusedMembers = new Map<string, Error>()
   const authorizeMembers = async (
     members: readonly TaskFolderMemberCheckout[] | undefined

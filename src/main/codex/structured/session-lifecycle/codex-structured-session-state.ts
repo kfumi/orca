@@ -86,6 +86,7 @@ export type CodexStructuredSessionEvent =
       threadId: string
       method: string
       params: unknown
+      helperSnapshot?: true
       /** Original host receipt time for CODEX_RECEIPT_TIMED_METHODS boundaries. */
       observedAt?: number
       /** Latest dispatch sequence when this turn or item notification was first received. */
@@ -292,10 +293,7 @@ export class CodexAcquisitionRegistry {
     return this.attempts.size
   }
 
-  start(sessionId: string): {
-    previousAttempt: CodexAcquisitionAttempt | undefined
-    attempt: CodexAcquisitionAttempt
-  } {
+  start(sessionId: string) {
     if (this.closing) {
       throw new Error('codex structured session adapter is closing')
     }
