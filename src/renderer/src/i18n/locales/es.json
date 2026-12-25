@@ -23300,6 +23300,7 @@
         "changedFiles_other": "{{count}} archivos modificados",
         "changedFiles_many": "{{count}} archivos modificados",
         "showMoreFiles": "Mostrar {{count}} más",
+        "showLessFiles": "Mostrar menos",
         "hide": "Ocultar",
         "hidden": "Orca ya no mostrará las diferencias de los turnos",
         "deleted": "Eliminado",

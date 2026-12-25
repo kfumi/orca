@@ -24374,6 +24374,7 @@
         "hide": "Ocultar",
         "hidden": "O Orca não mostrará mais as diferenças dos turnos",
         "showMoreFiles": "Mostrar mais {{count}}",
+        "showLessFiles": "Mostrar menos",
         "deleted": "Excluído",
         "showDiff": "Mostrar diff: {{path}}"
       },

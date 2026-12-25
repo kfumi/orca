@@ -2300,7 +2300,8 @@
         "changed_one": "{{count}} geänderte Datei",
         "changed_other": "{{count}} geänderte Dateien",
         "partial": "Teilweiser Diff",
-        "showMoreFiles": "{{count}} weitere anzeigen"
+        "showMoreFiles": "{{count}} weitere anzeigen",
+        "showLessFiles": "Weniger anzeigen"
       },
       "composer": {
         "clearDescription": "Unterhaltungskontext leeren",

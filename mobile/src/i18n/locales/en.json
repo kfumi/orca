@@ -2054,7 +2054,8 @@
         "partial": "Partial diff",
         "changed_one": "Changed {{count}} file",
         "changed_other": "Changed {{count}} files",
-        "showMoreFiles": "Show {{count}} more"
+        "showMoreFiles": "Show {{count}} more",
+        "showLessFiles": "Show less"
       },
       "composer": {
         "commands": "Commands",

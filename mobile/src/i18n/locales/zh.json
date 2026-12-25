@@ -2294,7 +2294,8 @@
         "partial": "部分差异",
         "changed_one": "{{count}} 个已更改的文件",
         "changed_other": "{{count}} 个已更改的文件",
-        "showMoreFiles": "再显示 {{count}} 个"
+        "showMoreFiles": "再显示 {{count}} 个",
+        "showLessFiles": "收起"
       },
       "composer": {
         "clearDescription": "清除对话上下文",

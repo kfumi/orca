@@ -24279,6 +24279,7 @@
         "changedFiles_few": "Изменено {{count}} файла",
         "changedFiles_many": "Изменено {{count}} файлов",
         "showMoreFiles": "Показать ещё: {{count}}",
+        "showLessFiles": "Свернуть",
         "hide": "Скрыть",
         "hidden": "Orca больше не будет показывать изменения за ход",
         "deleted": "Удалено",

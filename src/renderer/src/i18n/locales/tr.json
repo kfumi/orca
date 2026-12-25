@@ -23386,6 +23386,7 @@
         "hide": "Gizle",
         "hidden": "Orca artık tur farklarını göstermeyecek",
         "showMoreFiles": "{{count}} tane daha göster",
+        "showLessFiles": "Daha az göster",
         "deleted": "Silindi",
         "showDiff": "Diff'i göster: {{path}}"
       },

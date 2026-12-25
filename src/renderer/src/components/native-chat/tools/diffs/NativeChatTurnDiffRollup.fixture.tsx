@@ -121,6 +121,14 @@ export const twentyFourFiles = defineFixture({
   width: 560,
   render: () => <NativeChatTurnDiffRollup diff={manyDiff} />
 })
+export const twentyFourFilesExpanded = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={manyDiff} />,
+  interact: (frame) => {
+    const buttons = Array.from(frame.querySelectorAll<HTMLButtonElement>('button'))
+    buttons.at(-1)?.click()
+  }
+})
 export const twentyFourFilesNarrow = defineFixture({
   width: 320,
   render: () => <NativeChatTurnDiffRollup diff={manyDiff} />

@@ -2358,7 +2358,8 @@
         "changed_one": "{{count}} 個已變更的檔案",
         "changed_other": "{{count}} 個已變更的檔案",
         "partial": "部分差異",
-        "showMoreFiles": "再顯示 {{count}} 個"
+        "showMoreFiles": "再顯示 {{count}} 個",
+        "showLessFiles": "收合"
       },
       "composer": {
         "planMode": "計畫",

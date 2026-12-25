@@ -23381,6 +23381,7 @@
         "changedFiles_one": "{{count}} geänderte Datei",
         "changedFiles_other": "{{count}} geänderte Dateien",
         "showMoreFiles": "{{count}} weitere anzeigen",
+        "showLessFiles": "Weniger anzeigen",
         "hide": "Ausblenden",
         "hidden": "Orca zeigt keine Durchgangsänderungen mehr an",
         "deleted": "Gelöscht",
