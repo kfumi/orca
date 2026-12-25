@@ -52,6 +52,8 @@ type TaskFolderRepoSourceControlProps = {
   /** The active worktree's own checkout; null when the task folder is anchored on a plain folder. */
   anchorPath: string | null
   taskKey: string
+  /** Set false for non-TaskFolder default workspaces whose companions use their own repo scopes directly. */
+  useTaskMemberReview?: boolean
   children: ReactNode
 }
 
@@ -61,6 +63,7 @@ export function TaskFolderRepoSourceControl({
   members: gitMembers,
   anchorPath,
   taskKey,
+  useTaskMemberReview = true,
   children
 }: TaskFolderRepoSourceControlProps): React.JSX.Element {
   const [picked, setPicked] = useState(() => selectedRepoByTask.get(taskKey) ?? null)
@@ -103,36 +106,43 @@ export function TaskFolderRepoSourceControl({
     setPicked(checkoutPath)
   }
 
+  const content =
+    selected === anchor ? (
+      children
+    ) : (
+      <TaskFolderCompanion
+        key={selected.checkoutPath}
+        activeRepo={activeRepo}
+        activeWorktree={activeWorktree}
+        selected={selected}
+        platform={platform}
+      >
+        {children}
+      </TaskFolderCompanion>
+    )
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TaskFolderRepoPicker gitMembers={gitMembers} selected={selected} pick={pick} />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <TaskFolderMemberReview
-          key={selected.checkoutPath}
-          task={activeWorktree}
-          isAnchor={selected === anchor}
-          platform={platform}
-          hostId={
-            environmentId
-              ? toRuntimeExecutionHostId(environmentId)
-              : (activeWorktree.hostId ?? getRepoExecutionHostId(activeRepo))
-          }
-          member={selected}
-        >
-          {selected === anchor ? (
-            children
-          ) : (
-            <TaskFolderCompanion
-              key={selected.checkoutPath}
-              activeRepo={activeRepo}
-              activeWorktree={activeWorktree}
-              selected={selected}
-              platform={platform}
-            >
-              {children}
-            </TaskFolderCompanion>
-          )}
-        </TaskFolderMemberReview>
+        {useTaskMemberReview ? (
+          <TaskFolderMemberReview
+            key={selected.checkoutPath}
+            task={activeWorktree}
+            isAnchor={selected === anchor}
+            platform={platform}
+            hostId={
+              environmentId
+                ? toRuntimeExecutionHostId(environmentId)
+                : (activeWorktree.hostId ?? getRepoExecutionHostId(activeRepo))
+            }
+            member={selected}
+          >
+            {content}
+          </TaskFolderMemberReview>
+        ) : (
+          content
+        )}
       </div>
     </div>
   )

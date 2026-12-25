@@ -96,7 +96,7 @@ function writableRootsOf(response: unknown): string[] | null {
  *  `configRead` is the answer itself, for other setup that needs the same read. */
 async function writableRootsConfig(
   connection: CodexVisualsConnection,
-  input: { cwd: string; folder: string },
+  input: { cwd: string; folders: readonly string[] },
   report: (message: string, error: unknown) => void
 ): Promise<{
   threadConfig: Record<string, unknown> | null
@@ -111,7 +111,7 @@ async function writableRootsConfig(
       { timeoutMs: CODEX_VISUALS_SETUP_BUDGET_MS }
     )
   } catch (error) {
-    report('codex config/read failed; the chat folder is not a writable root', error)
+    report('codex config/read failed; additional writable roots were not applied', error)
     return { threadConfig: null, configReadFailed: true }
   }
   const roots = writableRootsOf(configRead)
@@ -120,7 +120,7 @@ async function writableRootsConfig(
     return { threadConfig: null, configRead }
   }
   return {
-    threadConfig: { [WRITABLE_ROOTS_KEY]: [...new Set([...roots, input.folder])] },
+    threadConfig: { [WRITABLE_ROOTS_KEY]: [...new Set([...roots, ...input.folders])] },
     configRead
   }
 }
@@ -128,6 +128,7 @@ async function writableRootsConfig(
 type CodexSkillRootsLaunch = {
   cwd: string
   visuals?: NativeChatVisualsLaunch | null
+  additionalWritableRoots?: readonly string[]
   linkedSkillsRoot?: string
   permissionPolicy?: CodexStructuredPermissionPolicy
 }
@@ -149,7 +150,10 @@ export async function prepareCodexThreadSkills(
     ...(visuals ? { visualsSkillsRoot: visuals.skill.skillsRoot } : {}),
     ...(launch.linkedSkillsRoot ? { linkedSkillsRoot: launch.linkedSkillsRoot } : {})
   })
-  if (roots.length === 0) {
+  const writableFolders = [
+    ...new Set([...(visuals ? [visuals.folder] : []), ...(launch.additionalWritableRoots ?? [])])
+  ]
+  if (roots.length === 0 && writableFolders.length === 0) {
     return { threadConfig: null, rootsTaken: false }
   }
   const report = (message: string, error: unknown): void =>
@@ -159,10 +163,10 @@ export async function prepareCodexThreadSkills(
       ...(error === null ? {} : { error })
     })
   const [rootsTaken, writable] = await Promise.all([
-    setSkillRoots(connection, roots, report),
-    !visuals || launch.permissionPolicy?.sandbox === 'danger-full-access'
+    roots.length > 0 ? setSkillRoots(connection, roots, report) : Promise.resolve(false),
+    writableFolders.length === 0 || launch.permissionPolicy?.sandbox === 'danger-full-access'
       ? { threadConfig: null }
-      : writableRootsConfig(connection, { cwd: launch.cwd, folder: visuals.folder }, report)
+      : writableRootsConfig(connection, { cwd: launch.cwd, folders: writableFolders }, report)
   ])
   return { ...writable, rootsTaken }
 }

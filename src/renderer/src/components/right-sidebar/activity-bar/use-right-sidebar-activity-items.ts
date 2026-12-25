@@ -1,3 +1,7 @@
+import {
+  hasMultiRepoGitMembersForWorkspace,
+  useDefaultWorkspaceProjectMembers
+} from '../project-members/default-workspace-project-members'
 import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
@@ -104,9 +108,11 @@ export function useRightSidebarActivityItems({
   const physicalActiveWorktreeId = activeWorktreeId ? physicalWorkspaceOf(activeWorktreeId) : null
   const activeWorkspaceScope = parseWorkspaceKey(physicalActiveWorktreeId ?? '')
   const isFolderWorkspace = activeWorkspaceScope?.type === 'folder'
-  const hasMultiRepoGitMembers =
-    Boolean(activeWorktree?.taskFolderRoot) &&
-    (activeWorktree?.taskFolderMembers?.some((member) => member.kind === 'git') ?? false)
+  const defaultWorkspaceProject = useDefaultWorkspaceProjectMembers(activeRepo, activeWorktree)
+  const hasMultiRepoGitMembers = hasMultiRepoGitMembersForWorkspace(
+    activeWorktree,
+    defaultWorkspaceProject
+  )
   const isFolder =
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
   const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)

@@ -1,7 +1,7 @@
 import type { RefObject } from 'react'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -58,6 +58,8 @@ type UseFileExplorerTreePaneStateParams = {
   rowExpandedPaths: Set<string>
   visibleRowCount: number
   pathOwner: LocalPathOpenOwner
+  explorerStateKey?: string | null
+  disableGitDecorations?: boolean
 }
 
 type UseFileExplorerTreePaneStateResult = {
@@ -98,7 +100,9 @@ export function useFileExplorerTreePaneState({
   rowProjection,
   rowExpandedPaths,
   visibleRowCount,
-  pathOwner
+  pathOwner,
+  explorerStateKey,
+  disableGitDecorations
 }: UseFileExplorerTreePaneStateParams): UseFileExplorerTreePaneStateResult {
   const {
     dirCache,
@@ -127,15 +131,17 @@ export function useFileExplorerTreePaneState({
   const ownerRuntimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
   )
-  const toggleDir = appStoreActions.toggleDir
+  const rawToggleDir = appStoreActions.toggleDir
+  const toggleDir = useCallback(
+    (worktreeId: string, dirPath: string) => rawToggleDir(explorerStateKey ?? worktreeId, dirPath),
+    [explorerStateKey, rawToggleDir]
+  )
   const openFile = appStoreActions.openFile
   const makePreviewFilePermanent = appStoreActions.makePreviewFilePermanent
-  const showGitDecorations = !activeRepo || !isFolderRepo(activeRepo)
-  const entries = useAppStoreKey('gitStatusByWorktree', (gitStatusByWorktree) =>
-    activeWorktreeId && showGitDecorations
-      ? (gitStatusByWorktree[activeWorktreeId] ?? NO_GIT_STATUS_ENTRIES)
-      : NO_GIT_STATUS_ENTRIES
-  )
+  const showGitDecorations = !disableGitDecorations && (!activeRepo || !isFolderRepo(activeRepo))
+  const entries =
+    useAppStoreEntry('gitStatusByWorktree', showGitDecorations ? activeWorktreeId : null) ??
+    NO_GIT_STATUS_ENTRIES
   const closeFile = appStoreActions.closeFile
 
   const runtimeDownloadContext = useMemo(

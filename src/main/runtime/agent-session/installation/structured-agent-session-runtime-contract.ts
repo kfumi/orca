@@ -2,6 +2,7 @@ import type { TargetAccount } from '../launch/structured-agent-account-route'
 import type { PiExtensionPolicy } from '../../../pi/rpc/launch/pi-chat-roster'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import type { ResolvedProjectMemberDirectory } from '../../project-context/project-member-directories'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
@@ -107,6 +108,11 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     linkedSkills: string | null,
     eachStart: boolean
   ) => Promise<string | null>
+  /** External project member directories accessible to a non-TaskFolder default workspace chat. */
+  resolveSessionProjectMemberDirs?: (
+    record: AgentSessionRecord,
+    launchDirectory: string
+  ) => Promise<readonly ResolvedProjectMemberDirectory[]>
   /** See `StructuredAgentLaunchSources.readOnlySession`. */
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
   /** See `StructuredAgentLaunchSources.prepareLaunch`. */

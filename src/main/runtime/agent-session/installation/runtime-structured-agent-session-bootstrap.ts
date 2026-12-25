@@ -39,6 +39,7 @@ import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/antigr
 import { acpAutoVersionFallbackAllowed } from '../../../acp/launch/acp-launch-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 import { workspaceRecordGone } from '../../workspaces/catalog/workspace-record-gone'
+import { resolveProjectAdditionalMemberDirectories } from '../../project-context/project-member-directories'
 
 type StructuredHostDeps = Exclude<
   Parameters<typeof installStructuredAgentSessionHost>[0],
@@ -155,6 +156,12 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         () => context.requireStore(),
         botStructuredSessionWiring
       ),
+      resolveSessionProjectMemberDirs: (record, launchDirectory) =>
+        resolveProjectAdditionalMemberDirectories({
+          store: context.requireStore(),
+          record,
+          cwd: launchDirectory
+        }),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       isWorkspaceGone: (workspaceId, hostId) =>

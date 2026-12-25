@@ -57,6 +57,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   controlRef,
   activeWorktreeId,
   worktreePath,
+  worktreePathOverride,
   displayRootPath,
   showDotfiles,
   showGitIgnoredFiles,
@@ -71,6 +72,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   controlRef: React.Ref<FileExplorerSearchControl>
   activeWorktreeId: string | null
   worktreePath: string | null
+  worktreePathOverride?: string | null
   displayRootPath: string | null
   showDotfiles: boolean
   showGitIgnoredFiles: boolean
@@ -92,6 +94,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
       query,
       activeWorktreeId,
       worktreePath,
+      worktreePathOverride,
       displayRootPath,
       showDotfiles,
       // Why: legacy hosts still return ignored files; rank deeper so hiding them leaves five rows.

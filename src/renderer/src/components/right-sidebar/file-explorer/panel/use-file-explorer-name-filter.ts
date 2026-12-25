@@ -32,6 +32,7 @@ export function useFileExplorerNameFilter({
   query,
   activeWorktreeId,
   worktreePath,
+  worktreePathOverride,
   displayRootPath,
   showDotfiles,
   remotePreviewLimit = NAME_MATCH_PREVIEW_LIMIT,
@@ -40,6 +41,7 @@ export function useFileExplorerNameFilter({
   query: string
   activeWorktreeId: string | null
   worktreePath: string | null
+  worktreePathOverride?: string | null
   displayRootPath: string | null
   showDotfiles: boolean
   /** Legacy remote listings can include ignored paths that consume preview slots. */
@@ -51,6 +53,7 @@ export function useFileExplorerNameFilter({
   const nameFilterFiles = useRuntimeFileListForWorktree({
     enabled: hasNameFilterQuery && !queryTooLarge,
     worktreeId: activeWorktreeId,
+    worktreePathOverride,
     query,
     hostFilterWhenCapped: true,
     refreshNonce

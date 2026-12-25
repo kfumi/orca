@@ -34,15 +34,13 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
+  classifyPreparedCodexLaunchAccount,
+  codexRunAccount,
   resolvePreparedAccount,
   wantedCodexTarget,
   type CodexPreparedLaunchAccount
 } from './codex-structured-launch-account'
-export {
-  classifyPreparedCodexLaunchAccount,
-  codexRunAccount,
-  type CodexPreparedLaunchAccount
-} from './codex-structured-launch-account'
+export { classifyPreparedCodexLaunchAccount, codexRunAccount, type CodexPreparedLaunchAccount }
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -59,6 +57,7 @@ import {
   NATIVE_CHAT_SCRATCH_DIR_ENV,
   withNativeChatVisualsEnv
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { appendInstructionSection } from '../../../runtime/project-context/project-member-directories'
 import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-roots'
 import {
   nothingExchangedOn,
@@ -143,11 +142,7 @@ async function readCodexStructuredInvocation(
     cwd ?? process.cwd()
   )
   const homePath = environment?.HOME ?? environment?.USERPROFILE
-  const options = {
-    pathEnv,
-    ...(homePath ? { homePath } : {}),
-    ...(signal ? { signal } : {})
-  }
+  const options = { pathEnv, ...(homePath ? { homePath } : {}), ...(signal ? { signal } : {}) }
   const invocation = deps.resolveCommand
     ? await waitForPromiseWithSignal(Promise.resolve(deps.resolveCommand(options)), signal)
     : { command: await resolveCodexCommandAsync(options), prefixArgs: [] }
@@ -232,14 +227,15 @@ export function codexStructuredLaunchPart(
         toHome: accountHome.path
       })
     }
-    const linkedSkills = await basis.linkedSkills()
-    const developerInstructions = await basis.instructions(
-      linkedSkillsSection(linkedSkills.projects, [])
+    const [linkedSkills, memberDirs, memberDirsInstruction] = await Promise.all([
+      basis.linkedSkills(),
+      basis.projectMemberDirs?.(),
+      basis.projectMemberDirsInstruction?.()
+    ])
+    const developerInstructions = appendInstructionSection(
+      await basis.instructions(linkedSkillsSection(linkedSkills.projects, [])),
+      memberDirsInstruction
     )
-    // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
-    // Its tools may take the daemon's front unless the run is kept on a shared server, which has
-    // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
-    // A passive reattach asks too: without a front, a kept agent's tools read as ending with this app.
     const offered = await basis.toolServers(!configuredProgram && !kept)
     const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
       ...(await agentOwnMcpServerNames(
@@ -249,20 +245,18 @@ export function codexStructuredLaunchPart(
       )),
       ...codexArgsMcpServerNames(args)
     ])
-    // A front only the skipped host servers needed isn't this launch's: it may share a server.
     if (offered.front !== null && !tools.usesRelay) {
       pinProviderRelayFront(record.sessionId, null)
     }
     const threadConfig = basis.readOnly
       ? codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
-        ? await import('../../../bots/bot-tools-codex').then(
-            async ({ codexBotToolsThreadConfig, readCodexStdioToolNames }) =>
-              codexBotToolsThreadConfig(
-                tools,
-                await readCodexStdioToolNames(codexHome),
-                record.sessionId
-              )
+        ? await import('../../../bots/bot-tools-codex').then(async (m) =>
+            m.codexBotToolsThreadConfig(
+              tools,
+              await m.readCodexStdioToolNames(codexHome),
+              record.sessionId
+            )
           )
         : null
     // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
@@ -306,7 +300,7 @@ export function codexStructuredLaunchPart(
         ...(model ? { model } : {}),
         ...(developerInstructions ? { developerInstructions } : {}),
         ...(visuals ? { visuals } : {}),
-        // Refused even empty: a project linked later must then reach it as a list with paths.
+        ...(memberDirs?.length ? { additionalWritableRoots: memberDirs.map((d) => d.path) } : {}),
         ...(linkedSkills.root
           ? {
               linkedSkillsRoot: linkedSkills.root.skillsRoot,
@@ -317,11 +311,11 @@ export function codexStructuredLaunchPart(
             }
           : {}),
         ...(threadConfig ? { threadConfig } : {}),
-        ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {}),
-        ...(basis.readOnly ? { ephemeral: true as const } : {}),
-        ...(!basis.readOnly && deps.backgroundCompaction?.() === true
-          ? { backgroundCompaction: true as const }
-          : {})
+        ...(basis.readOnly
+          ? { ephemeral: true as const, ...(threadConfig ? { readOnly: basis.readOnly } : {}) }
+          : deps.backgroundCompaction?.() === true
+            ? { backgroundCompaction: true as const }
+            : {})
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv(

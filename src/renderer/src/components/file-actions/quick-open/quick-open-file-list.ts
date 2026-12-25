@@ -64,6 +64,7 @@ export function cleanRuntimeFileListError(error: unknown): string {
 export function useRuntimeFileListForWorktree({
   enabled,
   worktreeId,
+  worktreePathOverride,
   query,
   hostFilterWhenCapped = false,
   recentPaths,
@@ -71,6 +72,8 @@ export function useRuntimeFileListForWorktree({
 }: {
   enabled: boolean
   worktreeId: string | null
+  /** Overrides the scanned root directory when browsing an unregistered local project member. */
+  worktreePathOverride?: string | null
   query?: string
   recentPaths?: readonly string[]
   /** When a local listing hits its cap, re-list with `query` applied as the Explorer name filter on the host. */
@@ -80,8 +83,10 @@ export function useRuntimeFileListForWorktree({
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
   const worktree = useFileListWorktree(worktreeId)
-  const worktreePath = workspaceFileRoot(worktree)
-  const repoWorktrees = useWorktreesForRepo(worktree?.repoId ?? null)
+  const worktreePath = worktreePathOverride ?? workspaceFileRoot(worktree)
+  const repoWorktrees = useWorktreesForRepo(
+    worktreePathOverride ? null : (worktree?.repoId ?? null)
+  )
   const [listing, setListing] = useState(NO_LISTING)
   const [loadingRequest, setLoadingRequest] = useState({ requestKey: '', loading: false })
   const [loadError, setLoadError] = useState<string | null>(null)

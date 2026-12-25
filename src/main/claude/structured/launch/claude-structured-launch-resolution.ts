@@ -180,7 +180,10 @@ export function claudeStructuredLaunchPart(
     noteClaudeMcpConfigRefused(refused.mcpConfig)
     // Refused, Orca's servers go nowhere this launch, so no list edit is this chat's.
     noteSessionIgnoresHostMcp(basis.record.sessionId, refused.mcpConfig)
-    const linked = await basis.linkedSkills()
+    const [linked, projectMemberDirs] = await Promise.all([
+      basis.linkedSkills(),
+      basis.projectMemberDirs?.() ?? Promise.resolve([])
+    ])
     const discovery = claudeDiscoveryOptions({
       configuredArgs: launchArgs,
       ...(deps.attachmentDirectory ? { attachmentDirectory: deps.attachmentDirectory } : {}),
@@ -188,7 +191,8 @@ export function claudeStructuredLaunchPart(
         pluginDir: visuals.pluginDir,
         scratchDirectory: visuals.visuals.folder
       },
-      linkedRoot: linked.root
+      linkedRoot: linked.root,
+      projectMemberDirectories: projectMemberDirs.map((dir) => dir.path)
     })
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.

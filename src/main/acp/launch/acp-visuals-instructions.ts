@@ -36,18 +36,47 @@ export type AcpVisualsLaunchFields = AcpInstructionsLaunchFields & {
   sharedToolVisualsPrompt?: string
 }
 
+export function acpLaunchCliArgs(
+  spec: Pick<AcpLaunchSpec, 'args'>,
+  input: {
+    prefixArgs: readonly string[]
+    fullAccess: boolean
+    pluginDirs: readonly string[]
+    additionalDirs?: readonly string[]
+    model?: string
+    userArgs: readonly string[]
+    skillArgs?: readonly string[]
+    instructionArgs?: readonly string[]
+  }
+): string[] {
+  return [
+    ...input.prefixArgs,
+    ...spec.args({
+      fullAccess: input.fullAccess,
+      pluginDirs: input.pluginDirs,
+      additionalDirs: input.additionalDirs,
+      model: input.model
+    }),
+    ...input.userArgs,
+    ...(input.skillArgs ?? []),
+    ...(input.instructionArgs ?? [])
+  ]
+}
+
 /** Bundles instruction/visual launch fields, per-chat CLI `--add-dir` paths, and visuals env hooks. */
 export function acpVisualsLaunch(
   spec: Pick<AcpLaunchSpec, 'sharedServer' | 'sharedToolProcess'>,
   instructions: AcpInstructionsLaunch | null,
-  visuals: NativeChatVisualsLaunch | null
+  visuals: NativeChatVisualsLaunch | null,
+  extraDirectories: readonly string[] = []
 ): {
   cliDirs?: readonly string[]
   fields: AcpVisualsLaunchFields
   applyEnv: (env: Record<string, string>) => Record<string, string>
   envToDelete: readonly string[]
 } {
-  const dirs = visuals ? [visuals.folder] : undefined
+  const mergedDirs = [...new Set([...(visuals ? [visuals.folder] : []), ...extraDirectories])]
+  const dirs = mergedDirs.length > 0 ? mergedDirs : undefined
   const sharedToolVisualsPrompt =
     spec.sharedToolProcess?.deliverVisuals && visuals
       ? nativeChatSharedToolVisualsSection(visuals.skill, visuals.folder)
@@ -133,25 +162,64 @@ export function acpInstructionsLaunchFields(
   }
 }
 
-/** Adds the visuals section for an unloaded skill; visuals never stop a chat that would start without them. */
+export async function resolveAcpLaunchVisualsAndInstructions(
+  spec: AcpLaunchSpec,
+  deps: { dataDirectory: string; logger?: StructuredAgentSessionLogger },
+  input: Parameters<typeof acpLaunchInstructions>[2] & {
+    visuals: NativeChatVisualsLaunch | null
+    skillLoaded: NativeChatVisualsLaunch | null
+    memberDirs?: readonly { path: string }[]
+    memberDirsInstruction?: string | null
+  }
+) {
+  const delivered = await acpInstructionsWithVisuals(
+    spec,
+    deps,
+    input,
+    input.visuals && !input.skillLoaded ? input.visuals : null,
+    input.memberDirsInstruction
+  )
+  const visualsLoaded =
+    input.skillLoaded ??
+    (delivered.visuals || spec.sharedToolProcess?.deliverVisuals ? input.visuals : null)
+  const visualsPack = acpVisualsLaunch(
+    spec,
+    delivered.launch,
+    visualsLoaded,
+    input.memberDirs?.map((dir) => dir.path)
+  )
+  return { instructions: delivered.launch, visualsPack }
+}
+
+/** Adds visuals and optional project-member sections for agents that take non-workspace instructions; never writes into user repos or stops a chat on delivery failure. */
 export async function acpInstructionsWithVisuals(
   spec: AcpLaunchSpec,
   deps: { dataDirectory: string; logger?: StructuredAgentSessionLogger },
   input: Parameters<typeof acpLaunchInstructions>[2],
-  unloadedVisuals: NativeChatVisualsLaunch | null
+  unloadedVisuals: NativeChatVisualsLaunch | null,
+  optionalExtraSection?: string | null
 ): Promise<{ launch: AcpInstructionsLaunch | null; visuals: boolean }> {
-  if (unloadedVisuals && visualsByInstructions(spec)) {
-    const section = nativeChatVisualsSection(
-      unloadedVisuals.skill,
-      spec.sharedServer ? unloadedVisuals.folder : undefined
+  const hasVisuals = Boolean(unloadedVisuals && visualsByInstructions(spec))
+  const hasExtra = Boolean(optionalExtraSection && visualsByInstructions(spec))
+  if (hasVisuals || hasExtra) {
+    const visualsSection =
+      hasVisuals && unloadedVisuals
+        ? nativeChatVisualsSection(
+            unloadedVisuals.skill,
+            spec.sharedServer ? unloadedVisuals.folder : undefined
+          )
+        : null
+    const extraParts = [visualsSection, hasExtra ? optionalExtraSection : null].filter(
+      (part): part is string => Boolean(part)
     )
-    const resumeSessionMeta = spec.sharedServer
-      ? spec.instructions?.resumeVisualsMeta?.(unloadedVisuals.folder)
-      : undefined
+    const resumeSessionMeta =
+      hasVisuals && unloadedVisuals && spec.sharedServer
+        ? spec.instructions?.resumeVisualsMeta?.(unloadedVisuals.folder)
+        : undefined
     try {
       const launch = await acpLaunchInstructions(spec, deps.dataDirectory, {
         ...input,
-        text: input.text ? `${input.text}\n\n${section}` : section
+        text: [input.text, ...extraParts].filter(Boolean).join('\n\n')
       })
       const aroundSessionOpen =
         !input.text && launch?.aroundSessionOpen
@@ -170,10 +238,10 @@ export async function acpInstructionsWithVisuals(
             ...(resumeSessionMeta ? { resumeSessionMeta } : {})
           }
         : null
-      return { launch: withMeta, visuals: true }
+      return { launch: withMeta, visuals: hasVisuals }
     } catch (error) {
       deps.logger?.warn(
-        `${spec.agent} cannot take the visuals instructions; the chat has no visuals`,
+        `${spec.agent} cannot take optional instructions; continuing without them`,
         {
           scope: 'nativeChatVisuals.acp',
           sessionId: input.sessionId,

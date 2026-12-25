@@ -27934,6 +27934,9 @@
     "undo": "撤销"
   },
   "fileExplorer": {
+    "projectMember": {
+      "select": "选择项目目录"
+    },
     "root": {
       "label": "文件浏览器根目录",
       "full": "仓库根目录",

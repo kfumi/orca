@@ -5,8 +5,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import { useOriginalFolderProject } from '../../folder-workspaces/use-original-folder-project'
-import { OriginalFolderOverview } from '../../folder-workspaces/OriginalFolderOverview'
+import {
+  toDefaultWorkspaceGitMemberCheckouts,
+  useDefaultWorkspaceProjectMembers
+} from '../../project-members/default-workspace-project-members'
 import { SourceControlPanelReady } from './panel-ready'
 import { TaskFolderRepoSourceControl } from './task-folder-repo-source-control'
 import { useSourceControlPanelModel } from './use-panel-model'
@@ -51,18 +53,18 @@ function SourceControlSingleRepoPanel(): React.JSX.Element {
 function SourceControlActiveWorkspacePanel(): React.JSX.Element {
   const activeWorktree = useActiveWorktree()
   const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
-  const originalProject = useOriginalFolderProject(activeRepo, activeWorktree)
-  if (activeRepo && activeWorktree && originalProject) {
-    return (
-      <OriginalFolderOverview key={activeWorktree.id} repo={activeRepo} project={originalProject} />
-    )
-  }
+  const defaultWorkspaceProject = useDefaultWorkspaceProjectMembers(activeRepo, activeWorktree)
 
   const panel = <SourceControlSingleRepoPanel />
-  if (!activeRepo || !activeWorktree?.taskFolderRoot || !activeWorktree.path) {
+  if (!activeRepo || !activeWorktree?.path) {
     return panel
   }
-  const members = activeWorktree.taskFolderMembers?.filter((member) => member.kind === 'git')
+  const isTaskFolder = Boolean(activeWorktree.taskFolderRoot)
+  const members = isTaskFolder
+    ? activeWorktree.taskFolderMembers?.filter((member) => member.kind === 'git')
+    : defaultWorkspaceProject
+      ? toDefaultWorkspaceGitMemberCheckouts(defaultWorkspaceProject.members)
+      : undefined
   const anchorPath = isFolderRepo(activeRepo) ? null : activeWorktree.path
   if (!members?.length || (anchorPath && members.length === 1)) {
     return panel
@@ -72,7 +74,7 @@ function SourceControlActiveWorkspacePanel(): React.JSX.Element {
     activeWorktree.hostId ?? getRepoExecutionHostId(activeRepo),
     activeWorktree.id,
     activeWorktree.instanceId,
-    activeWorktree.taskFolderId
+    activeWorktree.taskFolderId ?? defaultWorkspaceProject?.project.id ?? null
   ])
   return (
     <TaskFolderRepoSourceControl
@@ -82,6 +84,7 @@ function SourceControlActiveWorkspacePanel(): React.JSX.Element {
       activeWorktree={activeWorktree}
       members={members}
       anchorPath={anchorPath}
+      useTaskMemberReview={isTaskFolder}
     >
       {panel}
     </TaskFolderRepoSourceControl>

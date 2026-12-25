@@ -11,6 +11,7 @@ import {
   type ClaudeReadOnlyOptions,
   claudeReadOnlyOptions
 } from '../../claude-structured-read-only-options'
+import { appendInstructionSection } from '../../../runtime/project-context/project-member-directories'
 import type { ClaudeLaunchFlags } from './claude-structured-launch-flags'
 
 /** What a chat adds over the base launch: its instructions, a read-only session's limits, and a
@@ -19,6 +20,7 @@ import type { ClaudeLaunchFlags } from './claude-structured-launch-flags'
 export async function claudeBotSessionOptions(
   basis: {
     instructions(linkedSkills?: string | null): Promise<string | null>
+    projectMemberDirsInstruction?(): Promise<string | null>
     readOnly?: ReadOnlySessionMode | null
   },
   linked: readonly LinkedSkillProject[],
@@ -29,7 +31,10 @@ export async function claudeBotSessionOptions(
     ClaudeReadOnlyOptions
 > {
   // Claude loads every linked project's skills, so the section lists none as unloaded.
-  const own = await basis.instructions(linkedSkillsSection(linked, []))
+  const own = appendInstructionSection(
+    await basis.instructions(linkedSkillsSection(linked, [])),
+    await basis.projectMemberDirsInstruction?.()
+  )
   // Managed settings that refuse --mcp-config would stop Claude starting; it starts without them.
   const toolsOff = tools.servers.length > 0 && refused.mcpConfig
   // Only a bot's own tools are announced off; the host list's go quietly (its settings page says why).

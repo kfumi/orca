@@ -28311,6 +28311,9 @@
     }
   },
   "fileExplorer": {
+    "projectMember": {
+      "select": "Select project directory"
+    },
     "root": {
       "label": "Explorer root",
       "full": "Repository root",
