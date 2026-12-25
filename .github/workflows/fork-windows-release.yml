@@ -1,0 +1,221 @@
+name: Fork Windows Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version without leading v (e.g. 1.4.215). Leave empty to use package.json version.
+        required: false
+        type: string
+        default: ''
+      prerelease:
+        description: Mark GitHub Release as prerelease
+        required: false
+        type: boolean
+        default: false
+      draft:
+        description: Create GitHub Release as draft
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    if: github.repository != 'stablyai/orca'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      JOBS: max
+      NODE_OPTIONS: --max-old-space-size=4096
+
+    steps:
+      - name: Enable parallel checkout
+        shell: bash
+        run: |
+          git config --global checkout.workers 0
+          echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release version and tag
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_DRAFT: ${{ inputs.draft }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+            PRERELEASE="false"
+            if [[ "$VERSION" == *-* ]]; then
+              PRERELEASE="true"
+            fi
+            DRAFT="false"
+          else
+            if [[ -n "$INPUT_VERSION" ]]; then
+              VERSION="${INPUT_VERSION#v}"
+            else
+              VERSION="$(node -p "require('./package.json').version")"
+            fi
+            TAG="v${VERSION}"
+            PRERELEASE="${INPUT_PRERELEASE:-false}"
+            if [[ "$VERSION" == *-* ]]; then
+              PRERELEASE="true"
+            fi
+            DRAFT="${INPUT_DRAFT:-false}"
+          fi
+
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid semver version '${VERSION}'."
+            exit 1
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "draft=${DRAFT}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release: tag=${TAG}, version=${VERSION}, prerelease=${PRERELEASE}, draft=${DRAFT}"
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Resolve electron-builder download versions
+        id: eb-versions
+        shell: bash
+        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+
+      - name: Cache electron-builder downloads
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
+          restore-keys: |
+            electron-builder-win-electron
+
+      - name: Prune stale Electron downloads
+        shell: bash
+        run: |
+          if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then
+            node config/scripts/electron-installation/prune-electron-download-cache.mjs
+          fi
+
+      - name: Install dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build internal packages
+        shell: bash
+        run: |
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
+          persist-native-cache: 'true'
+
+      - name: Install mobile dependencies
+        uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Build Bun AOT runtime asset (Windows)
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
+      - name: Build Windows desktop release assets
+        shell: bash
+        run: pnpm run build:release
+
+      - name: Package Windows installer (unsigned)
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 2
+          retry_wait_seconds: 30
+          command: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
+        env:
+          ORCA_WINDOWS_UNSIGNED_RELEASE: '1'
+          ORCA_LOCAL_BUILD_VERSION: ${{ steps.meta.outputs.version }}
+          ORCA_PUBLISH_OWNER: ${{ github.repository_owner }}
+          ORCA_PUBLISH_REPO: ${{ github.event.repository.name }}
+          ORCA_BUILD_COMMIT: ${{ github.sha }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '.build/bun-aot-runtime/orca-runtime-win32-x64.exe' || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
+
+      - name: Prepare update manifests and verify artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Main-repo Windows clients check stable.yml; mirror latest.yml so both manifests exist.
+          cp dist/latest.yml dist/stable.yml
+          for required in orca-windows-setup.exe orca-windows-setup.exe.blockmap latest.yml stable.yml; do
+            if [[ ! -s "dist/${required}" ]]; then
+              echo "::error::Missing or empty Windows artifact: dist/${required}"
+              exit 1
+            fi
+          done
+          ls -lh dist/orca-windows-setup.exe dist/orca-windows-setup.exe.blockmap dist/latest.yml dist/stable.yml
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          DRAFT: ${{ steps.meta.outputs.draft }}
+        run: |
+          set -euo pipefail
+          ASSETS=(
+            dist/orca-windows-setup.exe
+            dist/orca-windows-setup.exe.blockmap
+            dist/latest.yml
+            dist/stable.yml
+          )
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            FLAGS=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes)
+            if [[ "$PRERELEASE" == "true" ]]; then
+              FLAGS+=(--prerelease)
+            fi
+            if [[ "$DRAFT" == "true" ]]; then
+              FLAGS+=(--draft)
+            fi
+            gh release create "$TAG" "${ASSETS[@]}" "${FLAGS[@]}"
+          fi
