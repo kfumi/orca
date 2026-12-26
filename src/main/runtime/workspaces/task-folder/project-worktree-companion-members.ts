@@ -165,6 +165,11 @@ export {
   type InPlaceConflictStore
 } from './in-place-symlink-member'
 
+/** Git companions check out the anchor's branch name, so one repo's stored spelling must not shape it. */
+export function hasGitCompanion(plan: ProjectMultiMemberWorktreePlan | null): boolean {
+  return plan?.companions.some((companion) => companion.kind === 'git') === true
+}
+
 export async function materializeCompanionMembersForWorktree(args: {
   plan: ProjectMultiMemberWorktreePlan
   taskRootPath: string

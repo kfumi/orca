@@ -78,6 +78,8 @@ export async function materializePlainFolderTaskFolder(args: {
   plan: ProjectMultiMemberWorktreePlan
   taskRootPath: string
   branchName: string
+  /** Branch by member ID, for members whose name differs from `branchName`. */
+  memberBranchNames?: ReadonlyMap<string, string>
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
   refreshRemoteBase?: boolean
@@ -135,6 +137,7 @@ export async function materializePlainFolderTaskFolder(args: {
         continue
       }
 
+      const memberBranchName = args.memberBranchNames?.get(companion.memberId) ?? branchName
       if (isInPlaceSymlinkMember(companion)) {
         const materialized = await materializeInPlaceSymlinkGitMember({
           memberId: companion.memberId,
@@ -143,7 +146,7 @@ export async function materializePlainFolderTaskFolder(args: {
           checkoutPath,
           relativePath,
           repoId: companion.repoId,
-          branchName,
+          branchName: memberBranchName,
           memberOverrideBase: memberBaseBranches?.[companion.memberId],
           requestedBaseBranch: baseBranch,
           memberDefaultBase: companion.defaultBaseBranch,
@@ -157,7 +160,6 @@ export async function materializePlainFolderTaskFolder(args: {
         extraRoots.push(materialized.extraRoot)
         continue
       }
-
       const baseRef = await addTaskFolderGitMember({
         repoPath: companion.sourcePath,
         memberDisplayName: companion.displayName,
@@ -168,13 +170,13 @@ export async function materializePlainFolderTaskFolder(args: {
         onWarning: (warning) => warnings.push(warning),
         requestedBaseBranch: baseBranch,
         checkoutPath,
-        branchName
+        branchName: memberBranchName
       })
       rollbacks.push({
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        createdBranch: branchName
+        createdBranch: memberBranchName
       })
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
@@ -189,7 +191,7 @@ export async function materializePlainFolderTaskFolder(args: {
         checkoutPath,
         relativePath,
         ...(companion.repoId ? { repoId: companion.repoId } : {}),
-        branch: branchName,
+        branch: memberBranchName,
         ...(baseRef ? { baseRef } : {}),
         ...(gitdirPath ? { gitdirPath } : {}),
         ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),

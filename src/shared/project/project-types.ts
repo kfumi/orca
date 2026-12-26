@@ -22,16 +22,13 @@ export type {
   ProjectAgentDefaults,
   ProjectAwsSecretsManagerConnector,
   ProjectConfig,
-  ProjectConfigSource,
   ProjectMcpServerEntry,
-  ProjectMcpServerOverride,
   ProjectMember,
   ProjectMemberCheckoutMode,
   ProjectMemberKind,
   ProjectOnePasswordConnector,
   ProjectSecretConnectorsConfig,
-  ProjectSecretDeclaration,
-  ProjectSecretStage
+  ProjectSecretDeclaration
 } from './project-config-types'
 
 export type ProjectProviderIdentity = {
@@ -94,7 +91,7 @@ export type ProjectUpdateArgs = {
   >
 }
 
-export type ProjectHostSetupState = 'ready' | 'not-set-up' | 'setting-up' | 'error' | 'unsupported'
+type ProjectHostSetupState = 'ready' | 'not-set-up' | 'setting-up' | 'error' | 'unsupported'
 export type ProjectHostSetupMethod =
   | 'legacy-repo'
   | 'imported-existing-folder'

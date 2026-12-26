@@ -3,7 +3,6 @@ import type { agentPickerLaunchInputs } from '../../../../../shared/agent-launch
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
 import type {
-  WorkspaceLinkedItem as FolderWorkspaceLinkedTask,
   GitPushTarget,
   WorkspaceLinkedItem,
   WorkspaceStatus
@@ -18,6 +17,7 @@ import type {
 } from '../../../../../shared/worktree/create-types'
 import type { WorktreeStartupLaunch } from '../../../../../shared/worktree/creation/launch-types'
 
+import type { ActiveWorkspaceSelection } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
 import type { AgentStartedTelemetry } from '@/lib/workspace/creation/worktree-startup-payload'
 import type {
@@ -29,7 +29,7 @@ import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agen
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { EnvironmentDoctorCheck } from '../../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
-import type { NativeChatComposerDraftImage } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 /** Creation phases include renderer preflight, base fetch and worktree add; remote/runtime can skip git phases, while VM recipes provision before runtime creation. */
@@ -82,7 +82,7 @@ export type WorktreeCreationRequest = {
     executionHostId?: ExecutionHostId
     confirmVmRecipe?: boolean
     issueCommand?: {
-      provider: FolderWorkspaceLinkedTask['provider'] | null
+      provider: WorkspaceLinkedItem['provider'] | null
       issueNumber: number
       artifactUrl: string | null
     }
@@ -130,6 +130,8 @@ export type WorktreeCreationRequest = {
   selectedGitMemberIds?: string[]
   /** Parent picked in the composer's Advanced drawer. Sidebar nesting only, no git effect. */
   parentWorktreeId?: string
+  /** Captured at submit so a workspace activated since, or before Retry, cannot change the folder parent. */
+  submittedActiveWorkspace?: ActiveWorkspaceSelection
   workspaceStatus?: WorkspaceStatus
   linkedGitLabMR?: number
   linkedGitLabIssue?: number
@@ -225,11 +227,12 @@ export { pendingCreationChatDraftScopeKey } from '#shared/native-chat/input/draf
 export function pendingCreationHeldChatMessage(
   entry: Pick<PendingWorktreeCreation, 'heldChatMessage' | 'request'>
 ): string | null {
-  if (entry.heldChatMessage !== undefined) {
-    return entry.heldChatMessage
-  }
-  const { quickPrompt, promptDelivery } = entry.request
-  return promptDelivery !== 'draft' && quickPrompt.trim() ? quickPrompt : null
+  return (
+    entry.heldChatMessage ??
+    (entry.request.promptDelivery !== 'draft' && entry.request.quickPrompt.trim()
+      ? entry.request.quickPrompt
+      : null)
+  )
 }
 
 /** The pending chat surface owns the first message and draft; hand both to the chat launch. */
@@ -289,17 +292,14 @@ export function findPendingWorktreeCreationId(
   pendingCreations: Readonly<Record<string, PendingWorktreeCreation>> | undefined,
   worktreeId: string | null
 ): string | null {
-  if (!pendingCreations || !worktreeId) {
-    return null
-  }
-  return (
-    Object.values(pendingCreations).find(
-      (entry) =>
-        entry.status === 'creating' &&
-        entry.worktreeId !== undefined &&
-        worktreeIdsEqual(entry.worktreeId, worktreeId)
-    )?.creationId ?? null
-  )
+  return !pendingCreations || !worktreeId
+    ? null
+    : (Object.values(pendingCreations).find(
+        (entry) =>
+          entry.status === 'creating' &&
+          entry.worktreeId !== undefined &&
+          worktreeIdsEqual(entry.worktreeId, worktreeId)
+      )?.creationId ?? null)
 }
 
 export function findPendingLinkedWorkItemCreationId(

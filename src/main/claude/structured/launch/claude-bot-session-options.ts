@@ -13,6 +13,7 @@ import {
 } from '../../claude-structured-read-only-options'
 import { appendInstructionSection } from '../../../runtime/project-context/project-member-directories'
 import type { ClaudeLaunchFlags } from './claude-structured-launch-flags'
+import { claudeManagedMcpPresent } from '../../configuration/claude-managed-settings-file'
 
 /** What a chat adds over the base launch: its instructions, a read-only session's limits, and a
  *  bot's own tools on top of the owner's (a read-only session gets none, nor one whose managed
@@ -25,7 +26,8 @@ export async function claudeBotSessionOptions(
   },
   linked: LinkedSkills,
   tools: SessionMcpTools,
-  { refused, mcpServersDelivery }: Pick<ClaudeLaunchFlags, 'refused' | 'mcpServersDelivery'>
+  { refused, mcpServersDelivery }: Pick<ClaudeLaunchFlags, 'refused' | 'mcpServersDelivery'>,
+  managedMcpPresent: () => Promise<boolean> = claudeManagedMcpPresent
 ): Promise<
   Pick<ClaudeAgentSdkOptions, 'systemPrompt' | 'mcpServers' | 'mcpServersDelivery'> &
     ClaudeReadOnlyOptions
@@ -48,7 +50,12 @@ export async function claudeBotSessionOptions(
     ...(instructions
       ? { systemPrompt: { type: 'preset', preset: 'claude_code', append: instructions } }
       : {}),
-    ...(basis.readOnly ? claudeReadOnlyOptions(basis.readOnly) : {}),
+    ...(basis.readOnly
+      ? claudeReadOnlyOptions(basis.readOnly, {
+          // Only reply-only runs ask for strict MCP, so only they need the check.
+          managedMcp: basis.readOnly === 'reply-only' && (await managedMcpPresent())
+        })
+      : {}),
     ...(tools.servers.length > 0 && !toolsOff
       ? { mcpServers: await claudeServerConfigs(tools.servers), mcpServersDelivery }
       : {})
