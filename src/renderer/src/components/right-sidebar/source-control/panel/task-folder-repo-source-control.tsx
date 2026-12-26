@@ -7,7 +7,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { TaskFolderRepoPicker } from './task-folder-repo-picker'
 import { RefreshCw } from 'lucide-react'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
+import {
+  isInPlaceSymlinkMember,
+  type TaskFolderMemberCheckout
+} from '../../../../../../shared/project/task-folder/task-folder-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   getRepoExecutionHostId,
@@ -192,11 +195,15 @@ function TaskFolderCompanion({
     targetRepoId ?? null,
     (listing) => listing?.worktrees
   )
+  // In-place symlink members mount the existing checkout, so git worktree list reports sourcePath.
+  const expectedPath = isInPlaceSymlinkMember(selected)
+    ? selected.sourcePath
+    : selected.checkoutPath
   const owner = useMemo((): SourceControlScope | null => {
     if (!targetRepo) {
       return null
     }
-    const path = taskPathKey(selected.checkoutPath, platform)
+    const path = taskPathKey(expectedPath, platform)
     const options = worktreeHostMatchOptions({ repos }, targetRepo.id, taskHostId)
     const nestedSsh = taskRuntimeEnvId && parseExecutionHostId(taskHostId)?.kind === 'ssh'
     const matches = (row: Worktree): boolean =>
@@ -240,7 +247,7 @@ function TaskFolderCompanion({
     visible,
     detected,
     targetRepo,
-    selected.checkoutPath,
+    expectedPath,
     platform,
     repos,
     activeWorktree.id,

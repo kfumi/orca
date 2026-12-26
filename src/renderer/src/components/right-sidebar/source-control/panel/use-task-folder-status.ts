@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
-import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
+import {
+  isInPlaceSymlinkMember,
+  type TaskFolderMemberCheckout
+} from '../../../../../../shared/project/task-folder/task-folder-types'
 import {
   normalizeRuntimePathForLocalPlatform,
   isWindowsAbsolutePathLike,
@@ -69,15 +72,33 @@ export function useTaskFolderStatus(
   const refreshStatus = useCallback(() => refresh.current?.('wake'), [])
 
   // Paired host facts can arrive mid-read. Only event matching depends on them.
+  const memberCheckoutPath = member.checkoutPath
+  const memberSourcePath = isInPlaceSymlinkMember(member) ? member.sourcePath : null
   const scope = useMemo(() => {
-    const checkout = taskPathKey(member.checkoutPath, platform)
+    const checkout = taskPathKey(memberCheckoutPath, platform)
+    const source = memberSourcePath ? taskPathKey(memberSourcePath, platform) : null
     const taskRoot = taskPathKey(taskFolderRoot, platform)
+    const matchesMemberRoot = (root: string): boolean =>
+      root === checkout || (source !== null && root === source)
+    const containsMemberPath = (target: string): boolean =>
+      containsPath(checkout, target) || (source !== null && containsPath(source, target))
     const intersectsCheckout = (path: string): boolean => {
       const key = taskPathKey(path, platform)
-      return containsPath(checkout, key) || containsPath(key, checkout)
+      return (
+        containsPath(checkout, key) ||
+        containsPath(key, checkout) ||
+        (source !== null && (containsPath(source, key) || containsPath(key, source)))
+      )
     }
-    return { checkout, taskRoot, intersectsCheckout, platform, isAnchor }
-  }, [member.checkoutPath, taskFolderRoot, platform, isAnchor])
+    return {
+      taskRoot,
+      matchesMemberRoot,
+      containsMemberPath,
+      intersectsCheckout,
+      platform,
+      isAnchor
+    }
+  }, [memberCheckoutPath, memberSourcePath, taskFolderRoot, platform, isAnchor])
   const eventScope = useEffectEvent(() => scope)
 
   useEffect(() => {
@@ -173,14 +194,14 @@ export function useTaskFolderStatus(
       if (environment !== runtimeEnvironmentId || aggregateHost || !isWindowVisible()) {
         return
       }
-      const { checkout, taskRoot, platform, intersectsCheckout } = eventScope()
+      const { taskRoot, matchesMemberRoot, platform, intersectsCheckout } = eventScope()
       const root = taskPathKey(payload.worktreePath, platform)
-      if (root !== checkout && root !== taskRoot) {
+      if (!matchesMemberRoot(root) && root !== taskRoot) {
         return
       }
       if (
         timer !== undefined ||
-        root === checkout ||
+        matchesMemberRoot(root) ||
         payload.resync ||
         payload.events.some(
           (event) =>
@@ -198,11 +219,11 @@ export function useTaskFolderStatus(
       }
       const { fileId }: EditorFileSavedDetail = event.detail
       const file = useAppStore.getState().openFiles.find((entry) => entry.id === fileId)
-      const { checkout, platform } = eventScope()
+      const { containsMemberPath, platform } = eventScope()
       if (
         file?.worktreeId === route.worktreeId &&
         (file.runtimeEnvironmentId ?? null) === environment &&
-        (timer !== undefined || containsPath(checkout, taskPathKey(file.filePath, platform)))
+        (timer !== undefined || containsMemberPath(taskPathKey(file.filePath, platform)))
       ) {
         schedule()
       }
