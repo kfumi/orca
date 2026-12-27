@@ -37,6 +37,7 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.0feb1f0496', 'Select workspace 1–9'),
   'voice.dictation': () => translate('keybindings.title.voiceDictation', 'Dictation'),
   'view.tasks': () => translate('keybindings.title.81bcb6ec24', 'Open tasks'),
+  'todos.quickCapture': () => translate('keybindings.title.todosQuickCapture', 'Quick add todo'),
   'view.plugins': () => translate('keybindings.title.5c1a9f83e0', 'Open plugins'),
   'sidebar.left.toggle': () => translate('keybindings.title.196b416429', 'Toggle sidebar'),
   'sidebar.projects.toggleCollapse': () =>

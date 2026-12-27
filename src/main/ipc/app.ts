@@ -16,6 +16,7 @@ import { destroySystemTray, inspectSystemTrayForQA } from '../tray/system-tray'
 import { registerRendererShutdownCheckpointHandler } from './renderer-shutdown-checkpoint'
 import type { RendererShutdownCheckpointService } from '../core-desktop/renderer-shutdown-checkpoint-service'
 import { registerNativeAppHandlers } from './native-app-handlers'
+import { registerTodoFileHandlers } from './extensions/todos-file-handlers'
 
 type RegisterAppHandlersOptions = {
   rendererCheckpoint: RendererShutdownCheckpointService
@@ -168,4 +169,6 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   ipcMain.handle('app:pickFloatingWorkspaceDirectory', (event) =>
     pickFloatingWorkspaceDirectory(event, store)
   )
+
+  registerTodoFileHandlers()
 }

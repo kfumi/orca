@@ -59,7 +59,7 @@ export function useFolderSubmitOrchestration(
   const { selectedProjectGroup } = groups.initialTargetState
   const { folderSourceRepos, folderTargetIsRemote, folderTargetRuntimeEnvironmentId } =
     groups.runtimeTargetSelection
-  const { linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
+  const { agentPrompt, linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
   const { disabledTuiAgents } = groups.workspaceIdentityState
   const { revealSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
     groups.asyncComposerState
@@ -160,7 +160,7 @@ export function useFolderSubmitOrchestration(
           lastAutoName: lastAutoNameRef.current,
           linkedWorkItem: submitLinkedWorkItem,
           linkedTaskSourceContext: taskSourceContext,
-          note,
+          note: note.trim() ? note : agentPrompt.trim(),
           quickAgent: agent,
           launchChoice: options?.launchChoice,
           launchInputs: options?.launchInputs,
@@ -219,6 +219,7 @@ export function useFolderSubmitOrchestration(
       folderTargetRuntimeEnvironmentId,
       folderSourceRepos.length,
       isSubmissionCancelled,
+      agentPrompt,
       linkedWorkItem,
       name,
       note,

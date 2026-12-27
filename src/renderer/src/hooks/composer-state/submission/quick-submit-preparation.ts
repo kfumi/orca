@@ -2,6 +2,7 @@ import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
+import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import { canUseIssueCommandForLinkedItemProvider } from '@/lib/workspace/creation/new-workspace'
 import { getSetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import {
@@ -41,7 +42,7 @@ export function useQuickSubmitPreparation(
     selectedRepoHookContextKey,
     selectedRepoIsGit
   } = groups.runtimeTargetSelection
-  const { name, note } = groups.sourceContextState
+  const { agentPrompt, name, note } = groups.sourceContextState
   const { branchIntent, branchNameOverridePreservesNameEdits, parentBranchPrefill, smartNameMode } =
     groups.workspaceIdentityState
   const { branchAutoNameRef, checkedHooksContextKey, revealSetupChoice, setupDecision } =
@@ -243,10 +244,17 @@ export function useQuickSubmitPreparation(
         submitBaseBranch,
         createDisplayName,
         pendingFirstAgentMessageRename,
-        trimmedNote
+        trimmedNote,
+        trimmedInitialPrompt: agent === null ? undefined : agentPrompt,
+        ...resolveQuickCreateLinkedWorkItemPrompt(
+          agent === null ? null : submitLinkedWorkItem,
+          trimmedNote,
+          agent === null ? undefined : agentPrompt
+        )
       })
     },
     [
+      agentPrompt,
       branchNameOverridePreservesNameEdits,
       branchIntent,
       checkedHooksContextKey,

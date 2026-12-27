@@ -88,6 +88,12 @@ export type AppApi = {
   getKeyboardInputSourceId: () => Promise<string | null>
   /** Physical Mission Control chords before layout resolution. */
   getMacCapturedDigitRowChords: () => Promise<MacCapturedDigitRowChord[]>
+  /** Local JSON file storage for the built-in Todos extension (desktop only). */
+  todos?: {
+    getPath: () => Promise<string>
+    read: () => Promise<string | null>
+    write: (content: string) => Promise<{ ok: true }>
+  }
   /** Active macOS layout characters without Option, or null off macOS or when the native probe fails. */
   getKeyboardLayoutSnapshot: () => Promise<KeyboardLayoutSnapshot | null>
   /** Subscribes to active macOS input-source changes. No-op in the browser fallback. */

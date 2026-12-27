@@ -25,6 +25,8 @@ export type ComposerModalData = {
   }
   directSetup?: DirectWorkItemSetupRequest
   prefilledName?: string
+  /** Optional prompt sent automatically to the launched agent after workspace creation. */
+  initialPrompt?: string
   /** Shortcodes in `prefilledName` the user typed before the emoji dataset loaded. */
   prefilledNameShortcodes?: PendingWorkspaceEmojiShortcodes
   initialRepoId?: string

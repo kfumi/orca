@@ -11,6 +11,7 @@ import { setShowSleepingWorkspacesKeepingActiveRow } from '@/components/sidebar/
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { canNavigateWorktreeHistory } from '@/app-shell/chrome/titlebar-worktree-history-controls'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
+import { TOGGLE_TODO_QUICK_CAPTURE_EVENT } from '@/extensions/todos'
 import {
   getRenderedLineageChipKeys,
   resolveChildWorkspacesToggleGroupKey
@@ -246,6 +247,13 @@ export function createAppCommandHandlers(
         }
         return claim('view.tasks', () => store.openTaskPage())
       }
+    ],
+    [
+      'todos.quickCapture',
+      () =>
+        claim('todos.quickCapture', () => {
+          window.dispatchEvent(new CustomEvent(TOGGLE_TODO_QUICK_CAPTURE_EVENT))
+        })
     ],
     [
       'view.plugins',

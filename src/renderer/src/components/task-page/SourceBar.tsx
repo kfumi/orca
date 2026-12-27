@@ -15,6 +15,7 @@ import {
   SelectItem
 } from '@/components/ui/select'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { TodoSourceBarButton, setTodoTabActive, useTodoTabActive } from '@/extensions/todos'
 export function TaskPageSourceBar({
   groups
 }: {
@@ -53,14 +54,16 @@ export function TaskPageSourceBar({
   const { handleLinearWorkspaceChange, handleLinearTeamSelectionChange, handleLinearScopeOpen } =
     groups.composerActions
   const { openTaskPage, updateSettings, selectJiraSite } = appStoreActions
+  const todoTabActive = useTodoTabActive()
   return (
     <>
       <div
         className="flex shrink-0 items-center rounded-md border border-border p-0.5"
         data-contextual-tour-target="tasks-source-filters"
       >
+        <TodoSourceBarButton />
         {visibleSourceOptions.map((source) => {
-          const active = taskSource === source.id
+          const active = !todoTabActive && taskSource === source.id
           const sourceAvailabilityNotice = taskSourceAvailabilityNoticeByProvider[source.id] ?? null
           const sourceDisabled = source.disabled || sourceAvailabilityNotice?.blocking
           return (
@@ -73,6 +76,7 @@ export function TaskPageSourceBar({
                     if (sourceAvailabilityNotice?.blocking) {
                       return
                     }
+                    setTodoTabActive(false)
                     taskSourceManuallyChangedRef.current = true
                     openTaskPage(
                       {
@@ -114,7 +118,7 @@ export function TaskPageSourceBar({
           )
         })}
       </div>
-      {taskSource === 'linear' && linearConnected ? (
+      {!todoTabActive && taskSource === 'linear' && linearConnected ? (
         <div className="flex min-w-0 items-center gap-1.5" title={taskSourceContextSummary.title}>
           <LinearScopeSelector
             className="h-7 min-w-0 shrink"
@@ -165,7 +169,7 @@ export function TaskPageSourceBar({
           </Tooltip>
         </div>
       ) : null}
-      {taskSource === 'jira' && jiraConnected ? (
+      {!todoTabActive && taskSource === 'jira' && jiraConnected ? (
         <div className="flex min-w-0 items-center gap-1.5" title={taskSourceContextSummary.title}>
           {jiraSites.length > 1 ? (
             <Select

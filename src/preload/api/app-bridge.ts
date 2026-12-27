@@ -72,6 +72,12 @@ export const appApi = {
     setEnabled: (enabled: boolean): Promise<DesktopCoreOwnerStatus> =>
       ipcRenderer.invoke(DESKTOP_CORE_OWNER_SET_ENABLED_CHANNEL, enabled)
   },
+  todos: {
+    getPath: (): Promise<string> => ipcRenderer.invoke('app:todos:getPath'),
+    read: (): Promise<string | null> => ipcRenderer.invoke('app:todos:read'),
+    write: (content: string): Promise<{ ok: true }> =>
+      ipcRenderer.invoke('app:todos:write', content)
+  },
   bunAotRuntime: {
     activeInSession: process.argv.includes(BUN_AOT_RUNTIME_ACTIVE_ARGUMENT),
     getStatus: (): Promise<BunAotRuntimeStatus> =>

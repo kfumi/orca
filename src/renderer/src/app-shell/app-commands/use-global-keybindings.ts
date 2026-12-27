@@ -50,6 +50,7 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isAgentTerminalPreviewTarget } from '@/components/dashboard/terminal-preview/agent-terminal-preview-target'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { tryDispatchTodoQuickCapture } from '@/extensions/todos'
 
 /** Register window listeners once; each key event reads the latest committed shortcut state through a ref. */
 export function useGlobalKeybindings(args: {
@@ -227,6 +228,16 @@ export function useGlobalKeybindings(args: {
       ) {
         input.preventDefault()
         runBuiltInOrReplacement('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
+        return
+      }
+
+      // Quick-capture works from any focus target while avoiding stacking over other modals.
+      if (
+        matchShortcut('todos.quickCapture') &&
+        tryDispatchTodoQuickCapture(isModalBackdropShown())
+      ) {
+        input.preventDefault()
+        notifyCapture('todos.quickCapture')
         return
       }
 

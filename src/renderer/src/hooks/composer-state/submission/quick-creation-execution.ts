@@ -1,5 +1,4 @@
 import type { ComposerGroups } from '../composer-groups'
-import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -114,13 +113,11 @@ export function useQuickCreationExecution(
         submitBaseBranch,
         createDisplayName,
         pendingFirstAgentMessageRename,
-        trimmedNote
+        trimmedNote,
+        trimmedInitialPrompt,
+        prompt: quickPrompt,
+        draftPrompt: quickDraftPrompt
       } = prepared
-
-      const promptLinkedWorkItem = agent === null ? null : submitLinkedWorkItem
-
-      const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
-        resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote)
 
       const startupPolicySettlement = await settleComposerSubmit(
         persistSetupAgentStartupPolicy(),
@@ -169,6 +166,7 @@ export function useQuickCreationExecution(
         agent,
         linkedWorkItem: submitLinkedWorkItem,
         note: trimmedNote,
+        initialPrompt: trimmedInitialPrompt,
         repoId,
         executionHostId: selectedRepoExecutionHostId,
         settings,
