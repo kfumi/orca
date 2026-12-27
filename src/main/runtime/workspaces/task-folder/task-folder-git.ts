@@ -11,7 +11,9 @@ import {
   persistWorktreeCreationBase,
   trackSameNameRemoteBase
 } from '../../../git/worktrees/creation/worktree-add'
+import { REMOVAL_STAT_ARGS } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { addMemberWorktreeOrUndo } from './task-folder-member-worktree-add'
+import { chosenRemoteDefaultBase, taskFolderBaseCandidates } from './task-folder-remote-base'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 export {
@@ -35,49 +37,13 @@ export async function runTaskFolderGit(cwd: string, args: readonly string[]): Pr
 
 export async function isTaskFolderGitDirty(checkoutPath: string): Promise<boolean> {
   const status = await runTaskFolderGit(checkoutPath, [
+    ...REMOVAL_STAT_ARGS,
     'status',
     '--porcelain',
     '--untracked-files=normal',
     '--no-renames'
   ])
   return status.length > 0
-}
-
-export function taskFolderAnchorBases(
-  anchor: { memberId: string; defaultBaseBranch?: string; defaultRemote?: string } | undefined,
-  overrides: Record<string, string> | undefined
-): { anchorOverrideBase?: string; anchorDefaultBase?: string } {
-  if (!anchor) {
-    return {}
-  }
-  const { memberId, defaultBaseBranch, defaultRemote } = anchor
-  return {
-    anchorOverrideBase: qualifyRefWithRemote(overrides?.[memberId], defaultRemote),
-    anchorDefaultBase: qualifyRefWithRemote(
-      defaultBaseBranch ?? (defaultRemote ? 'HEAD' : undefined),
-      defaultRemote
-    )
-  }
-}
-
-function qualifyRefWithRemote(
-  ref: string | undefined,
-  remote: string | undefined
-): string | undefined {
-  const trimmed = ref?.trim()
-  if (!trimmed || trimmed.startsWith('-') || trimmed.includes('\0')) {
-    return undefined
-  }
-  const cleanRemote = remote?.trim()
-  if (
-    cleanRemote &&
-    !cleanRemote.startsWith('-') &&
-    !cleanRemote.includes('\0') &&
-    !trimmed.includes('/')
-  ) {
-    return `${cleanRemote}/${trimmed}`
-  }
-  return trimmed
 }
 
 export function assertSafeGitArg(value: string, label: string): string {
@@ -120,21 +86,6 @@ export type TaskFolderMemberBaseOptions = {
 }
 
 type MemberBase = TaskFolderMemberBaseOptions
-
-/** The refs a member's base name can mean, in the order they are tried. */
-export function taskFolderBaseCandidates(ref: string | undefined, remote: string): string[] {
-  const trimmed = ref?.trim()
-  if (!trimmed || trimmed.startsWith('-') || trimmed.includes('\0')) {
-    return []
-  }
-  if (trimmed.startsWith('refs/') || trimmed.startsWith(`${remote}/`)) {
-    return [trimmed]
-  }
-  return trimmed.includes('/')
-    ? [trimmed, `${remote}/${trimmed}`]
-    : [`${remote}/${trimmed}`, trimmed]
-}
-
 /** Fetches a member's base; returns the warning to show if the cached one ends up being used. */
 async function refreshMemberBase(
   args: MemberBase,
@@ -188,13 +139,18 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
   const remote = assertSafeGitArg(rawRemote || 'origin', 'remote')
   const expand = (ref: string | undefined): string[] => taskFolderBaseCandidates(ref, remote)
   const override = args.memberOverrideBase?.trim()
-  const projectBase = args.memberDefaultBase?.trim() || (rawRemote && `${remote}/HEAD`)
+  const remoteDefault = rawRemote && `${remote}/HEAD`
+  const projectBase = args.memberDefaultBase?.trim() || remoteDefault
   const candidates = override
     ? expand(override)
     : [...expand(args.requestedBaseBranch), ...expand(projectBase)]
   const wslDistro = parseWslUncPath(args.repoPath)?.distro
   const options = wslDistro ? { wslDistro } : {}
-  for (const ref of candidates) {
+  for (const name of candidates) {
+    const ref =
+      name === remoteDefault
+        ? ((await chosenRemoteDefaultBase(args.repoPath, remote, options)) ?? name)
+        : name
     const tracking = await resolveRemoteTrackingBase(args.repoPath, ref, options)
     const candidate = tracking?.ref ?? ref
     try {
