@@ -111,6 +111,20 @@ export function toggleTodoDone(
   return updateTodoItem(items, id, { status: nextStatus }, now)
 }
 
+export function isTodoAttentionCandidate(item: Pick<TodoItem, 'status' | 'workspaceId'>): boolean {
+  return item.status === 'in_progress' && Boolean(item.workspaceId)
+}
+
+export function getTodoAttention<T>(
+  item: Pick<TodoItem, 'status' | 'workspaceId'>,
+  attentionByWorkspaceId: ReadonlyMap<string, T>
+): T | null {
+  if (!isTodoAttentionCandidate(item) || !item.workspaceId) {
+    return null
+  }
+  return attentionByWorkspaceId.get(item.workspaceId) ?? null
+}
+
 export function filterAndSortTodos(items: readonly TodoItem[], filter: TodoFilter): TodoItem[] {
   const normalizedQuery = filter.query.trim().toLowerCase()
   const todayDate = filter.todayDate ?? formatLocalDate()
@@ -119,6 +133,11 @@ export function filterAndSortTodos(items: readonly TodoItem[], filter: TodoFilte
     typeof filter.recentDoneDays === 'number' && filter.recentDoneDays > 0
       ? now - filter.recentDoneDays * DAY_MS
       : null
+
+  const attentionWorkspaceIds = filter.attentionWorkspaceIds
+  const hasAttention = (item: TodoItem): boolean =>
+    isTodoAttentionCandidate(item) &&
+    Boolean(item.workspaceId && attentionWorkspaceIds?.has(item.workspaceId))
 
   const filtered = items.filter((item) => {
     if (filter.status === 'active') {
@@ -130,6 +149,10 @@ export function filterAndSortTodos(items: readonly TodoItem[], filter: TodoFilte
     }
 
     if (filter.todayOnly && !isTodoInTodayFocus(item, todayDate)) {
+      return false
+    }
+
+    if (filter.attentionOnly && !hasAttention(item)) {
       return false
     }
 
@@ -166,6 +189,10 @@ export function filterAndSortTodos(items: readonly TodoItem[], filter: TodoFilte
     const statusDiff = STATUS_RANK[a.status] - STATUS_RANK[b.status]
     if (statusDiff !== 0) {
       return statusDiff
+    }
+    const attentionDiff = Number(hasAttention(b)) - Number(hasAttention(a))
+    if (attentionDiff !== 0) {
+      return attentionDiff
     }
     const priorityDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
     if (priorityDiff !== 0) {
@@ -233,4 +260,8 @@ export function buildWorkspaceSeedFromTodo(item: TodoItem): {
     name,
     prompt: item.description.trim()
   }
+}
+
+export function buildTodoDispatchPrompt(item: TodoItem): string {
+  return item.description.trim() || item.title.trim()
 }

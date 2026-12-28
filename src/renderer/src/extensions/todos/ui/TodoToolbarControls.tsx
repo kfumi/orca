@@ -1,5 +1,7 @@
 import React from 'react'
 import { CalendarCheck, Columns3, List, Search, X } from 'lucide-react'
+import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -42,6 +44,9 @@ type TodoToolbarControlsProps = {
   onViewModeChange: (mode: TodoViewMode) => void
   todayOnly: boolean
   onTodayOnlyChange: (next: boolean) => void
+  attentionCount: number
+  attentionOnly: boolean
+  onAttentionOnlyChange: (next: boolean) => void
   projectFilter: TodoProjectFilter
   onProjectFilterChange: (value: TodoProjectFilter) => void
   priorityFilter: 'all' | TodoPriority
@@ -51,11 +56,46 @@ type TodoToolbarControlsProps = {
   projects: readonly TodoProjectOption[]
 }
 
+function TodoFilterToggleButton({
+  active,
+  tone = 'default',
+  onClick,
+  children
+}: {
+  active: boolean
+  tone?: 'default' | 'attention'
+  onClick: () => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="xs"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        'h-7 gap-1.5 px-2.5 text-xs font-medium shadow-xs',
+        active
+          ? 'border-border/50 bg-foreground/90 text-background hover:bg-foreground/85 hover:text-background'
+          : tone === 'attention'
+            ? 'border-agent-question/40 bg-agent-question/15 text-agent-question-text hover:bg-agent-question/25 hover:text-agent-question-text'
+            : 'border-border/60 bg-background text-foreground hover:bg-muted/60'
+      )}
+    >
+      {children}
+    </Button>
+  )
+}
+
 export function TodoToolbarControls({
   viewMode,
   onViewModeChange,
   todayOnly,
   onTodayOnlyChange,
+  attentionCount,
+  attentionOnly,
+  onAttentionOnlyChange,
   projectFilter,
   onProjectFilterChange,
   priorityFilter,
@@ -66,20 +106,22 @@ export function TodoToolbarControls({
 }: TodoToolbarControlsProps): React.JSX.Element {
   return (
     <div className="flex items-center gap-1.5">
-      <button
-        type="button"
-        aria-pressed={todayOnly}
-        onClick={() => onTodayOnlyChange(!todayOnly)}
-        className={cn(
-          'inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          todayOnly
-            ? 'border-border/50 bg-foreground/90 text-background shadow-xs hover:bg-foreground/85'
-            : 'border-border/60 bg-background text-foreground shadow-xs hover:bg-muted/60'
-        )}
-      >
+      {attentionCount > 0 || attentionOnly ? (
+        <TodoFilterToggleButton
+          active={attentionOnly}
+          tone="attention"
+          onClick={() => onAttentionOnlyChange(!attentionOnly)}
+        >
+          <AgentQuestionIcon className={cn('size-3.5', attentionOnly && 'text-background')} />
+          <span>待我处理</span>
+          <span className="tabular-nums opacity-85">{attentionCount}</span>
+        </TodoFilterToggleButton>
+      ) : null}
+
+      <TodoFilterToggleButton active={todayOnly} onClick={() => onTodayOnlyChange(!todayOnly)}>
         <CalendarCheck className="size-3.5" />
         <span>今日聚焦</span>
-      </button>
+      </TodoFilterToggleButton>
 
       <div
         role="group"

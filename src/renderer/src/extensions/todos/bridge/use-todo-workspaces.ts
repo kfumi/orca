@@ -19,7 +19,8 @@ export function useTodoWorkspaces(): readonly TodoWorkspaceOption[] {
         kind: 'worktree',
         label: worktree.displayName || worktree.branch || worktree.id,
         branch: worktree.branch || null,
-        repoId: worktree.repoId
+        repoId: worktree.repoId,
+        executionHostId: worktree.hostId ?? null
       })
     }
     for (const folder of folderWorkspaces) {
@@ -31,7 +32,8 @@ export function useTodoWorkspaces(): readonly TodoWorkspaceOption[] {
         kind: 'folder',
         label: folder.name,
         branch: null,
-        repoId: folder.projectId ?? null
+        repoId: folder.projectId ?? null,
+        executionHostId: folder.executionHostId ?? null
       })
     }
     return result

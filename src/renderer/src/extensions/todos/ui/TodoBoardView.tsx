@@ -1,11 +1,14 @@
 import React, { useMemo, useState } from 'react'
-import { ArrowUpRight, Pencil, Play, Plus, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Loader2, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import type { TodoItem, TodoStatus, TodoWorkspaceOption } from '../domain/types'
+import { getTodoAttention } from '../domain/todo-operations'
+import type { TodoWorkspaceAttentionTarget } from '../bridge/use-todo-workspace-agent-status'
 import { formatRelativeTime, STATUS_META } from './todo-ui-meta'
+import { TodoAttentionBanner } from './TodoAttentionBanner'
 import { TodoItemMetaBadges } from './TodoItemMetaBadges'
 
 type TodoBoardViewProps = {
@@ -13,11 +16,15 @@ type TodoBoardViewProps = {
   columns: readonly TodoStatus[]
   projectNameById: ReadonlyMap<string, string>
   workspaceById: ReadonlyMap<string, TodoWorkspaceOption>
+  attentionByWorkspaceId: ReadonlyMap<string, TodoWorkspaceAttentionTarget>
+  dispatchingIds: ReadonlySet<string>
+  visibleDispatchingIds: ReadonlySet<string>
   onMoveStatus: (id: string, status: TodoStatus) => void
   onToggleDone: (id: string) => void
   onMarkDone: (id: string) => void
   onLaunchAgent: (item: TodoItem) => void
   onOpenWorkspace: (item: TodoItem) => void
+  onOpenAttention: (target: TodoWorkspaceAttentionTarget) => void
   onEdit: (item: TodoItem) => void
   onRequestDelete: (item: TodoItem) => void
   onRequestClearDone: () => void
@@ -29,11 +36,15 @@ export function TodoBoardView({
   columns,
   projectNameById,
   workspaceById,
+  attentionByWorkspaceId,
+  dispatchingIds,
+  visibleDispatchingIds,
   onMoveStatus,
   onToggleDone,
   onMarkDone,
   onLaunchAgent,
   onOpenWorkspace,
+  onOpenAttention,
   onEdit,
   onRequestDelete,
   onRequestClearDone,
@@ -173,20 +184,38 @@ export function TodoBoardView({
                   const linkedWorkspace = item.workspaceId
                     ? (workspaceById.get(item.workspaceId) ?? null)
                     : null
+                  const attention = linkedWorkspace
+                    ? getTodoAttention(item, attentionByWorkspaceId)
+                    : null
+                  const isDispatching = dispatchingIds.has(item.id)
+                  const showDispatchingSpinner = visibleDispatchingIds.has(item.id)
                   const dragging = draggingId === item.id
 
                   return (
                     <div
                       key={item.id}
                       data-todo-card={item.id}
-                      draggable
-                      onDragStart={(event) => handleDragStart(item, event)}
+                      aria-busy={isDispatching || undefined}
+                      draggable={!isDispatching}
+                      onDragStart={(event) => {
+                        if (isDispatching) {
+                          event.preventDefault()
+                          return
+                        }
+                        handleDragStart(item, event)
+                      }}
                       onDragEnd={() => {
                         setDraggingId(null)
                         setDragOverStatus(null)
                       }}
                       className={cn(
-                        'group flex cursor-grab flex-col gap-2 rounded-md border border-border/50 bg-background px-3 py-2.5 text-left transition hover:bg-accent/55 active:cursor-grabbing',
+                        'group flex flex-col gap-2 rounded-md border px-3 py-2.5 text-left transition',
+                        isDispatching
+                          ? 'cursor-wait opacity-80'
+                          : 'cursor-grab active:cursor-grabbing',
+                        attention
+                          ? 'border-agent-question/45 bg-agent-question/[0.06] hover:border-agent-question/65 hover:bg-agent-question/10'
+                          : 'border-border/50 bg-background hover:bg-accent/55',
                         isDone && 'opacity-70',
                         dragging && 'opacity-45'
                       )}
@@ -215,6 +244,22 @@ export function TodoBoardView({
                         <p className="line-clamp-2 pl-6 text-xs leading-relaxed text-muted-foreground">
                           {item.description}
                         </p>
+                      ) : null}
+
+                      {showDispatchingSpinner ? (
+                        <div className="flex items-center gap-1.5 pl-6 text-2xs text-muted-foreground">
+                          <Loader2 className="size-3 animate-spin" aria-hidden />
+                          <span>正在向工作区派发…</span>
+                        </div>
+                      ) : null}
+
+                      {attention ? (
+                        <div className="pl-6">
+                          <TodoAttentionBanner
+                            attention={attention}
+                            onOpen={() => onOpenAttention(attention)}
+                          />
+                        </div>
                       ) : null}
 
                       <div className="flex min-h-6 flex-wrap items-center justify-between gap-1.5 pl-6">

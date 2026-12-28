@@ -10,8 +10,12 @@ import {
   RailPageViews,
   type RailPageViewItem
 } from '@/components/rail-page/RailPageToolbar'
-import { launchWorkspaceForTodo, openLinkedWorkspace } from '../bridge/todo-host-bridge'
 import { getTodosStorageFilePath, mutateTodoItems, useTodoItems } from '../bridge/todo-store'
+import { useTodoDispatch } from '../bridge/use-todo-dispatch'
+import {
+  useTodoWorkspaceAttentionMap,
+  type TodoWatchedWorkspace
+} from '../bridge/use-todo-workspace-agent-status'
 import {
   readRecentDoneOnly,
   readTodoViewMode,
@@ -34,6 +38,8 @@ import {
   countTodosByStatus,
   createTodoItem,
   filterAndSortTodos,
+  getTodoAttention,
+  isTodoAttentionCandidate,
   mergeImportedTodos,
   removeTodoItem,
   toggleTodoDone,
@@ -75,6 +81,7 @@ export function TodoTaskView({ sourceBar, projects }: TodoTaskViewProps): React.
   const [priorityFilter, setPriorityFilter] = useState<'all' | TodoPriority>('all')
   const [projectFilter, setProjectFilter] = useState<TodoProjectFilter>({ kind: 'all' })
   const [todayOnly, setTodayOnly] = useState(false)
+  const [attentionOnly, setAttentionOnly] = useState(false)
   const [recentDoneOnly, setRecentDoneOnly] = useState(readRecentDoneOnly)
   const [query, setQuery] = useState('')
   const [quickTitle, setQuickTitle] = useState('')
@@ -105,7 +112,49 @@ export function TodoTaskView({ sourceBar, projects }: TodoTaskViewProps): React.
     () => new Map<string, TodoWorkspaceOption>(workspaces.map((ws) => [ws.id, ws])),
     [workspaces]
   )
+  const watchedWorkspaces = useMemo<readonly TodoWatchedWorkspace[]>(() => {
+    const seen = new Set<string>()
+    const result: TodoWatchedWorkspace[] = []
+    for (const item of items) {
+      if (!isTodoAttentionCandidate(item) || !item.workspaceId || seen.has(item.workspaceId)) {
+        continue
+      }
+      const workspace = workspaceById.get(item.workspaceId)
+      if (!workspace) {
+        continue
+      }
+      seen.add(workspace.id)
+      result.push({ id: workspace.id, executionHostId: workspace.executionHostId ?? null })
+    }
+    return result
+  }, [items, workspaceById])
+  const attentionByWorkspaceId = useTodoWorkspaceAttentionMap(watchedWorkspaces)
+  const attentionWorkspaceIds = useMemo(
+    () => new Set(attentionByWorkspaceId.keys()),
+    [attentionByWorkspaceId]
+  )
+  const attentionCount = useMemo(
+    () => items.filter((item) => Boolean(getTodoAttention(item, attentionByWorkspaceId))).length,
+    [items, attentionByWorkspaceId]
+  )
   const counts = useMemo(() => countTodosByStatus(items), [items])
+
+  const handleAttentionOnlyChange = useCallback(
+    (next: boolean) => {
+      setAttentionOnly(next)
+      if (next && viewMode === 'list' && statusFilter === 'done') {
+        setStatusFilter('active')
+      }
+    },
+    [viewMode, statusFilter]
+  )
+
+  const handleStatusFilterChange = useCallback((next: TodoStatusFilter) => {
+    setStatusFilter(next)
+    if (next === 'done') {
+      setAttentionOnly(false)
+    }
+  }, [])
 
   const listViewItems = useMemo<readonly RailPageViewItem<TodoStatusFilter>[]>(
     () => [
@@ -134,6 +183,8 @@ export function TodoTaskView({ sourceBar, projects }: TodoTaskViewProps): React.
         project: projectFilter,
         query,
         todayOnly,
+        attentionOnly,
+        attentionWorkspaceIds,
         recentDoneDays: recentDoneOnly ? RECENT_DONE_DAYS : null
       }),
     [
@@ -145,6 +196,8 @@ export function TodoTaskView({ sourceBar, projects }: TodoTaskViewProps): React.
       projectFilter,
       query,
       todayOnly,
+      attentionOnly,
+      attentionWorkspaceIds,
       recentDoneOnly
     ]
   )
@@ -180,38 +233,21 @@ export function TodoTaskView({ sourceBar, projects }: TodoTaskViewProps): React.
     toast.success('已标记为完成')
   }, [])
 
-  const handleMoveStatus = useCallback(
-    (id: string, status: TodoStatus) => {
-      const target = items.find((item) => item.id === id)
-      if (target && target.status === 'todo' && status === 'in_progress') {
-        const hasLiveWorkspace = Boolean(
-          target.workspaceId && workspaceById.has(target.workspaceId)
-        )
-        if (!hasLiveWorkspace) {
-          launchWorkspaceForTodo(target)
-          return
-        }
-      }
-      mutateTodoItems((prev) => updateTodoItem(prev, id, { status }))
-    },
-    [items, workspaceById]
-  )
+  const {
+    dispatchingIds,
+    visibleDispatchingIds,
+    handleMoveStatus,
+    handleLaunchAgent,
+    handleOpenAttention,
+    handleOpenWorkspace
+  } = useTodoDispatch({
+    items,
+    workspaceById,
+    attentionByWorkspaceId
+  })
 
   const handleCycleStatus = useCallback((item: TodoItem) => {
     mutateTodoItems((prev) => updateTodoItem(prev, item.id, { status: NEXT_STATUS[item.status] }))
-  }, [])
-
-  const handleLaunchAgent = useCallback((item: TodoItem) => {
-    launchWorkspaceForTodo(item)
-  }, [])
-
-  const handleOpenWorkspace = useCallback((item: TodoItem) => {
-    if (!item.workspaceId) {
-      return
-    }
-    if (!openLinkedWorkspace(item.workspaceId)) {
-      toast.error('关联的工作区已不存在或无法打开，可在编辑中解绑或重新派发。')
-    }
   }, [])
 
   const handleConfirmDelete = useCallback(() => {
@@ -268,7 +304,7 @@ export function TodoTaskView({ sourceBar, projects }: TodoTaskViewProps): React.
   }, [])
 
   const boardColumns =
-    todayOnly || boardScope === 'active' ? ACTIVE_BOARD_COLUMNS : TODO_STATUS_ORDER
+    todayOnly || attentionOnly || boardScope === 'active' ? ACTIVE_BOARD_COLUMNS : TODO_STATUS_ORDER
 
   return (
     <>
@@ -310,7 +346,7 @@ export function TodoTaskView({ sourceBar, projects }: TodoTaskViewProps): React.
               label="待办状态筛选"
               items={listViewItems}
               value={statusFilter}
-              onValueChange={setStatusFilter}
+              onValueChange={handleStatusFilterChange}
             />
           )
         }
@@ -320,6 +356,9 @@ export function TodoTaskView({ sourceBar, projects }: TodoTaskViewProps): React.
             onViewModeChange={handleViewModeChange}
             todayOnly={todayOnly}
             onTodayOnlyChange={setTodayOnly}
+            attentionCount={attentionCount}
+            attentionOnly={attentionOnly}
+            onAttentionOnlyChange={handleAttentionOnlyChange}
             projectFilter={projectFilter}
             onProjectFilterChange={setProjectFilter}
             priorityFilter={priorityFilter}
@@ -341,11 +380,15 @@ export function TodoTaskView({ sourceBar, projects }: TodoTaskViewProps): React.
               columns={boardColumns}
               projectNameById={projectNameById}
               workspaceById={workspaceById}
+              attentionByWorkspaceId={attentionByWorkspaceId}
+              dispatchingIds={dispatchingIds}
+              visibleDispatchingIds={visibleDispatchingIds}
               onMoveStatus={handleMoveStatus}
               onToggleDone={handleToggleDone}
               onMarkDone={handleMarkDone}
               onLaunchAgent={handleLaunchAgent}
               onOpenWorkspace={handleOpenWorkspace}
+              onOpenAttention={handleOpenAttention}
               onEdit={openEditDialog}
               onRequestDelete={setPendingDeleteItem}
               onRequestClearDone={() => setConfirmClearDone(true)}
@@ -365,25 +408,33 @@ export function TodoTaskView({ sourceBar, projects }: TodoTaskViewProps): React.
             </div>
           ) : (
             <div className="flex flex-col">
-              {visibleItems.map((item) => (
-                <TodoItemRow
-                  key={item.id}
-                  item={item}
-                  projectName={
-                    item.projectId ? (projectNameById.get(item.projectId) ?? null) : null
-                  }
-                  linkedWorkspace={
-                    item.workspaceId ? (workspaceById.get(item.workspaceId) ?? null) : null
-                  }
-                  onToggleDone={handleToggleDone}
-                  onMarkDone={handleMarkDone}
-                  onCycleStatus={handleCycleStatus}
-                  onLaunchAgent={handleLaunchAgent}
-                  onOpenWorkspace={handleOpenWorkspace}
-                  onEdit={openEditDialog}
-                  onRequestDelete={setPendingDeleteItem}
-                />
-              ))}
+              {visibleItems.map((item) => {
+                const linkedWorkspace = item.workspaceId
+                  ? (workspaceById.get(item.workspaceId) ?? null)
+                  : null
+                const attention = linkedWorkspace
+                  ? getTodoAttention(item, attentionByWorkspaceId)
+                  : null
+                return (
+                  <TodoItemRow
+                    key={item.id}
+                    item={item}
+                    projectName={
+                      item.projectId ? (projectNameById.get(item.projectId) ?? null) : null
+                    }
+                    linkedWorkspace={linkedWorkspace}
+                    attention={attention}
+                    onToggleDone={handleToggleDone}
+                    onMarkDone={handleMarkDone}
+                    onCycleStatus={handleCycleStatus}
+                    onLaunchAgent={handleLaunchAgent}
+                    onOpenWorkspace={handleOpenWorkspace}
+                    onOpenAttention={handleOpenAttention}
+                    onEdit={openEditDialog}
+                    onRequestDelete={setPendingDeleteItem}
+                  />
+                )
+              })}
             </div>
           )}
         </RailPageScroll>

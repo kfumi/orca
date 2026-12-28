@@ -1,3 +1,5 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+
 export type TodoStatus = 'todo' | 'in_progress' | 'done'
 
 export type TodoPriority = 'low' | 'medium' | 'high'
@@ -31,6 +33,8 @@ export type TodoFilter = {
   project: TodoProjectFilter
   query: string
   todayOnly?: boolean
+  attentionOnly?: boolean
+  attentionWorkspaceIds?: ReadonlySet<string>
   recentDoneDays?: number | null
   todayDate?: string
   now?: number
@@ -72,6 +76,7 @@ export type TodoWorkspaceOption = {
   label: string
   branch: string | null
   repoId: string | null
+  executionHostId?: ExecutionHostId | null
 }
 
 export type TodoExportPayload = {

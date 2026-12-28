@@ -62,28 +62,71 @@ export function TodoEditorDialog({
   const [workspaceId, setWorkspaceId] = useState<string>(UNASSIGNED_VALUE)
   const [dueDate, setDueDate] = useState<string>('')
   const [labelsText, setLabelsText] = useState('')
+  const [workspaceMismatchError, setWorkspaceMismatchError] = useState(false)
   const titleField = useRequiredField(title)
 
-  const orderedWorkspaces = useMemo(() => {
+  const projectNameById = useMemo(
+    () => new Map(projects.map((project) => [project.id, project.name])),
+    [projects]
+  )
+
+  const workspaceById = useMemo(
+    () => new Map(workspaces.map((workspace) => [workspace.id, workspace])),
+    [workspaces]
+  )
+
+  const availableWorkspaces = useMemo(() => {
     if (projectId === UNASSIGNED_VALUE) {
       return workspaces
     }
-    const matching: TodoWorkspaceOption[] = []
-    const others: TodoWorkspaceOption[] = []
-    for (const workspace of workspaces) {
-      if (workspace.repoId === projectId) {
-        matching.push(workspace)
-      } else {
-        others.push(workspace)
-      }
-    }
-    return [...matching, ...others]
+    return workspaces.filter((workspace) => workspace.repoId === projectId)
   }, [workspaces, projectId])
+
+  const selectedWorkspace =
+    workspaceId !== UNASSIGNED_VALUE ? (workspaceById.get(workspaceId) ?? null) : null
+  const isCrossProjectWorkspace = Boolean(
+    projectId !== UNASSIGNED_VALUE && selectedWorkspace && selectedWorkspace.repoId !== projectId
+  )
+
+  const handleProjectChange = (nextProjectId: string): void => {
+    setProjectId(nextProjectId)
+    setWorkspaceMismatchError(false)
+    if (workspaceId === UNASSIGNED_VALUE) {
+      return
+    }
+    const currentWorkspace = workspaceById.get(workspaceId)
+    if (!currentWorkspace) {
+      setWorkspaceId(UNASSIGNED_VALUE)
+      return
+    }
+    if (nextProjectId === UNASSIGNED_VALUE) {
+      if (currentWorkspace.repoId !== null) {
+        setWorkspaceId(UNASSIGNED_VALUE)
+      }
+      return
+    }
+    if (currentWorkspace.repoId !== nextProjectId) {
+      setWorkspaceId(UNASSIGNED_VALUE)
+    }
+  }
+
+  const handleWorkspaceChange = (nextWorkspaceId: string): void => {
+    setWorkspaceId(nextWorkspaceId)
+    setWorkspaceMismatchError(false)
+    if (nextWorkspaceId === UNASSIGNED_VALUE) {
+      return
+    }
+    const chosen = workspaceById.get(nextWorkspaceId)
+    if (chosen?.repoId && projectNameById.has(chosen.repoId) && projectId !== chosen.repoId) {
+      setProjectId(chosen.repoId)
+    }
+  }
 
   useEffect(() => {
     if (!open) {
       return
     }
+    setWorkspaceMismatchError(false)
     if (editingItem) {
       setTitle(editingItem.title)
       setDescription(editingItem.description)
@@ -108,6 +151,10 @@ export function TodoEditorDialog({
   const handleSave = (): void => {
     if (!titleField.validate()) {
       titleInputRef.current?.focus()
+      return
+    }
+    if (isCrossProjectWorkspace) {
+      setWorkspaceMismatchError(true)
       return
     }
     onSubmit(
@@ -204,7 +251,7 @@ export function TodoEditorDialog({
 
             <div className="flex flex-col gap-1.5">
               <Label>关联项目</Label>
-              <Select value={projectId} onValueChange={setProjectId}>
+              <Select value={projectId} onValueChange={handleProjectChange}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -221,24 +268,47 @@ export function TodoEditorDialog({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label>关联工作区（一键跳转）</Label>
-            <Select value={workspaceId} onValueChange={setWorkspaceId}>
-              <SelectTrigger className="w-full">
+            <Label>关联工作区</Label>
+            <Select value={workspaceId} onValueChange={handleWorkspaceChange}>
+              <SelectTrigger className="w-full" aria-invalid={workspaceMismatchError || undefined}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={UNASSIGNED_VALUE}>未关联工作区</SelectItem>
                 {workspaceId !== UNASSIGNED_VALUE &&
-                !orderedWorkspaces.some((workspace) => workspace.id === workspaceId) ? (
-                  <SelectItem value={workspaceId}>已移除的工作区</SelectItem>
-                ) : null}
-                {orderedWorkspaces.map((workspace) => (
-                  <SelectItem key={workspace.id} value={workspace.id}>
-                    {workspace.label}
+                !availableWorkspaces.some((workspace) => workspace.id === workspaceId) ? (
+                  <SelectItem value={workspaceId}>
+                    {selectedWorkspace
+                      ? `${selectedWorkspace.label}（其他项目）`
+                      : '已移除的工作区'}
                   </SelectItem>
-                ))}
+                ) : null}
+                {availableWorkspaces.map((workspace) => {
+                  const ownerProject =
+                    projectId === UNASSIGNED_VALUE && workspace.repoId
+                      ? projectNameById.get(workspace.repoId)
+                      : null
+                  return (
+                    <SelectItem key={workspace.id} value={workspace.id}>
+                      {ownerProject ? `${workspace.label} · ${ownerProject}` : workspace.label}
+                    </SelectItem>
+                  )
+                })}
               </SelectContent>
             </Select>
+            {isCrossProjectWorkspace ? (
+              <p className="text-2xs text-destructive">
+                所选工作区不属于当前项目，请重新选择当前项目下的工作区或设为「未关联工作区」。
+              </p>
+            ) : projectId !== UNASSIGNED_VALUE && availableWorkspaces.length === 0 ? (
+              <p className="text-2xs text-muted-foreground">
+                当前项目暂无可用工作区，从待办拖到进行中时将打开新建工作区窗口。
+              </p>
+            ) : (
+              <p className="text-2xs text-muted-foreground">
+                关联已有工作区后，从待办拖到进行中将自动新开 Agent 会话并发送提示词。
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">

@@ -5,18 +5,22 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import type { TodoItem, TodoWorkspaceOption } from '../domain/types'
+import type { TodoWorkspaceAttentionTarget } from '../bridge/use-todo-workspace-agent-status'
 import { formatRelativeTime, PRIORITY_LABEL, STATUS_META } from './todo-ui-meta'
+import { TodoAttentionBanner } from './TodoAttentionBanner'
 import { TodoItemMetaBadges } from './TodoItemMetaBadges'
 
 type TodoItemRowProps = {
   item: TodoItem
   projectName: string | null
   linkedWorkspace: TodoWorkspaceOption | null
+  attention: TodoWorkspaceAttentionTarget | null
   onToggleDone: (id: string) => void
   onMarkDone: (id: string) => void
   onCycleStatus: (item: TodoItem) => void
   onLaunchAgent: (item: TodoItem) => void
   onOpenWorkspace: (item: TodoItem) => void
+  onOpenAttention: (target: TodoWorkspaceAttentionTarget) => void
   onEdit: (item: TodoItem) => void
   onRequestDelete: (item: TodoItem) => void
 }
@@ -25,11 +29,13 @@ export function TodoItemRow({
   item,
   projectName,
   linkedWorkspace,
+  attention,
   onToggleDone,
   onMarkDone,
   onCycleStatus,
   onLaunchAgent,
   onOpenWorkspace,
+  onOpenAttention,
   onEdit,
   onRequestDelete
 }: TodoItemRowProps): React.JSX.Element {
@@ -41,7 +47,8 @@ export function TodoItemRow({
     <div
       data-todo-row={item.id}
       className={cn(
-        'group flex items-start gap-3 border-b border-border/60 py-3 px-(--rail-page-gutter) transition-colors hover:bg-accent/55',
+        'group flex items-start gap-3 border-b border-border/60 py-3 px-(--rail-page-gutter) transition-colors',
+        attention ? 'bg-agent-question/[0.05] hover:bg-agent-question/10' : 'hover:bg-accent/55',
         isDone && 'opacity-65'
       )}
     >
@@ -96,6 +103,14 @@ export function TodoItemRow({
           <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
             {item.description}
           </p>
+        ) : null}
+
+        {attention ? (
+          <TodoAttentionBanner
+            attention={attention}
+            className="max-w-xl"
+            onOpen={() => onOpenAttention(attention)}
+          />
         ) : null}
 
         <TodoItemMetaBadges
