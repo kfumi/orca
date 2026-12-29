@@ -1,3 +1,4 @@
+import { MemberRefusalLine } from '@/components/bots/member-refusal-line'
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
 import { TodoQuickCaptureHost } from './extensions/todos'
 import { useCallback, useEffect, useLayoutEffect } from 'react'
@@ -220,6 +221,7 @@ function App(): React.JSX.Element {
             <PluginUpdateReviewHost />
           </>
         )}
+        <MemberRefusalLine />
         {createPortal(
           <Toaster closeButton toastOptions={{ className: 'font-sans text-sm' }} />,
           document.body

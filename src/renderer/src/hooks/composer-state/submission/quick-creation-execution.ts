@@ -19,6 +19,7 @@ import {
   quickLaunchRoutes,
   type QuickCreationMemberDraft,
   type QuickSubmitOptions,
+  setupChangedError,
   setupStartupPolicyError
 } from './quick-creation-request'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
@@ -33,6 +34,7 @@ export function useQuickCreationExecution(
     | 'workspaceIdentityState'
     | 'asyncComposerState'
     | 'setupAgentStartupPolicy'
+    | 'setupScript'
     | 'sparseCheckout'
     | 'multipleCreateReset'
     | 'quickSubmitPreparation'
@@ -57,6 +59,7 @@ export function useQuickCreationExecution(
   const { linkedGitLabIssue, linkedGitLabMR, parentWorktreeId } = groups.workspaceIdentityState
   const { createMultiple } = groups.asyncComposerState
   const { savePolicy: saveSetupAgentStartupPolicy } = groups.setupAgentStartupPolicy
+  const { isSetupChanged } = groups.setupScript
   const { request: sparseCheckout } = groups.sparseCheckout
   const { resetForNextCreate } = groups.multipleCreateReset
   const { prepareQuickSubmit } = groups.quickSubmitPreparation
@@ -84,7 +87,8 @@ export function useQuickCreationExecution(
       const prepared = await prepareQuickSubmit(
         smartGitHubResolution,
         requestedAgent,
-        workspaceNameSeed
+        workspaceNameSeed,
+        handoff
       )
 
       if (!prepared) {
@@ -129,6 +133,11 @@ export function useQuickCreationExecution(
 
       if (!startupPolicySettlement.value) {
         throw setupStartupPolicyError()
+      }
+
+      // The save can bring back a script the captured Run was never meant for.
+      if (isSetupChanged()) {
+        throw setupChangedError()
       }
 
       const activeEphemeralVmRecipeId = ephemeralVmsEnabled ? selectedEphemeralVmRecipeId : null
@@ -296,6 +305,7 @@ export function useQuickCreationExecution(
       resetForNextCreate,
       resolvedInitialWorkspaceStatus,
       saveSetupAgentStartupPolicy,
+      isSetupChanged,
       selectedEphemeralVmRecipeId,
       selectedRepoAgentLaunchFact,
       selectedRepoExecutionHostId,

@@ -328,6 +328,7 @@
       "reachPermission": "New conversations start in {{mode}}",
       "reachPermissionUnknown": "New conversations start from your chat permission setting",
       "reachSlack": "Post in Slack as {{name}}",
+      "reachTeams": "Post in Microsoft Teams as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
       "reject": "Reject",
       "removeAnyTime": "You can remove them from Who can ask at any time.",
@@ -1214,6 +1215,7 @@
       "uncommittedFiles_other": "{{count}} uncommitted"
     },
     "failure": {
+      "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
       "agentSwitchDropsApprovals": "{{targetAgent}} can't ask before it acts, so this chat stays on {{agent}} while it asks for approval.",
       "agentSwitchFailed": "Couldn't switch agents, so this chat stays on {{agent}}.",
       "agentSwitchNoAccount": "Couldn't switch to {{targetAgent}}: it isn't signed in here. Sign in to {{targetAgent}}, then send this message again. This chat is still on {{agent}}.",

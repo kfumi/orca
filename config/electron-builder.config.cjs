@@ -50,11 +50,6 @@ const {
 const { minifyPackagedRuntimeNodeModules } = require('./minify-packaged-runtime-node-modules.cjs')
 const { copyPackagedTranscribeCpp } = require('./packaged-transcribe-cpp.cjs')
 const {
-  prepareStablyElectron,
-  removeUnusedElectronFiles,
-  stablyElectronDist
-} = require('./stably-electron.cjs')
-const {
   assertNoWindowsExecutablesInRuntimeNodeModules
 } = require('./packaged-windows-only-runtime-files.cjs')
 const {
@@ -204,10 +199,6 @@ const extraMetadata = buildElectronBuilderExtraMetadata({
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
 const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
 const appId = 'com.stablyai.orca'
-const featureWallResources = {
-  from: 'resources/onboarding/feature-wall',
-  to: 'onboarding/feature-wall'
-}
 // Freshness checks need immutable build identity, not skill bytes or runtime network access.
 const skillFreshnessResources = {
   from: 'resources/skills',
@@ -439,7 +430,7 @@ module.exports = {
     '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,CHANGELOG.md,README.md}',
     '!{.env,.env.*,.npmrc,pnpm-lock.yaml}',
     '!tsconfig.json',
-    // Feature media is read from process.resourcesPath via extraResources; exclude duplicate sources.
+    // Only the READMEs show this media.
     '!resources/onboarding/feature-wall/**',
     '!resources/skills/**',
     '!resources/native-chat-visuals/**',
@@ -539,7 +530,6 @@ module.exports = {
   },
   // electron-builder calls this with the context alone. The second parameter is the bundle root,
   // so a test can point the guard at a scratch bundle instead of needing the repo's out/ built.
-  electronDist: stablyElectronDist,
   beforePack: (
     context,
     mobileWebBundleDir = MOBILE_WEB_BUNDLE_DIR,
@@ -565,10 +555,6 @@ module.exports = {
       ensureProviderExec(context.electronPlatformName, context.arch)
     }
     return Promise.all([
-      prepareStablyElectron(
-        context.electronPlatformName,
-        normalizeElectronArchitecture(context.arch)
-      ),
       import('./scripts/native-build/build-journal-file-lock.mjs').then(
         ({ buildJournalFileLock }) => {
           const lockName =
@@ -669,7 +655,6 @@ module.exports = {
     if (!existsSync(resourcesDir)) {
       throw new Error(`Missing packaged resources directory: ${resourcesDir}`)
     }
-    await removeUnusedElectronFiles(context.appOutDir, resourcesDir)
     // FpmTarget replaces this with deb/rpm while building those artifacts from the shared app tree.
     if (context.electronPlatformName === 'linux') {
       writeFileSync(join(resourcesDir, 'package-type'), 'AppImage')
@@ -1007,8 +992,7 @@ module.exports = {
       {
         from: 'native/computer-use-windows/runtime.ps1',
         to: 'computer-use-windows/runtime.ps1'
-      },
-      featureWallResources
+      }
     ]
   },
   nsis: {
@@ -1090,8 +1074,7 @@ module.exports = {
       {
         from: 'native/menu-bar-macos/.build/release/Orca Menu Bar.app',
         to: 'Orca Menu Bar.app'
-      },
-      featureWallResources
+      }
     ],
     // macOS 26 UNUserNotificationCenter aborts helpers launched from Resources; execute from Contents/MacOS (#7929).
     extraFiles: [
@@ -1143,8 +1126,8 @@ module.exports = {
     background: 'resources/build/dmg-background.png',
     iconSize: 96,
     contents: [
-      { x: 132, y: 133 },
-      { x: 388, y: 133, type: 'link', path: '/Applications' }
+      { x: 144, y: 149 },
+      { x: 456, y: 149, type: 'link', path: '/Applications' }
     ]
   },
   linux: {
@@ -1194,8 +1177,7 @@ module.exports = {
       {
         from: 'native/linux-launcher-badge/launcher-badge.py',
         to: 'linux-launcher-badge/launcher-badge.py'
-      },
-      featureWallResources
+      }
     ],
     // Keep local artifacts aligned with the release pipeline.
     target: ['AppImage', 'deb', 'rpm'],

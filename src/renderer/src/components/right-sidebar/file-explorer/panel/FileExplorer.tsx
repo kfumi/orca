@@ -57,6 +57,7 @@ import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-
 import { EmptyFileExplorer } from './EmptyFileExplorer'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 
 /** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
 function FileExplorerFiles({
@@ -394,6 +395,8 @@ const FileExplorerFilesMemo = React.memo(FileExplorerFiles)
 
 function FileExplorer({ onMount }: { onMount?: () => void }): React.JSX.Element {
   React.useLayoutEffect(() => onMount?.(), [onMount])
+  // A changed role changes the owner below.
+  useWorkspaceMemberReason(useAppStoreKey('activeWorktreeId'))
   const { projectMembers, selectedMember, nonAnchorMember, handleSelectMember } =
     useFileExplorerProjectMemberSelection()
   const owner = useAppStoreFields(

@@ -30,7 +30,7 @@ import {
 
 import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
 import {
-  computeWorkspaceRoot,
+  computeWorkspaceRootAsync,
   getWorktreePathSettings
 } from '../../../workspaces/paths/worktree-logic'
 import {
@@ -143,18 +143,24 @@ async function performRuntimeLocalWorktreeCreate<T>(
       throw error
     }
   }
+  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
+  // Refused before the fetch and any Git work; only multi-member creates resolve the root this early.
+  const taskFolderWorkspaceRoot = anchorMemberPlan?.companions.length
+    ? await computeWorkspaceRootAsync(repo.path, pathSettings)
+    : undefined
+  if (taskFolderWorkspaceRoot) {
+    await assertTaskFolderMembersReadyForCreate(
+      store,
+      anchorMemberPlan,
+      () => taskFolderWorkspaceRoot,
+      gitExecOptions.wslDistro
+    )
+  }
   // Overlap independent username/base reads to remove one serial Git/config round trip.
   const usernamePromise =
     !request.branchNameOverride && settings.branchPrefix === 'git-username'
       ? resolveLocalGitUsername(repo, store)
       : Promise.resolve('')
-  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
-  await assertTaskFolderMembersReadyForCreate(
-    store,
-    anchorMemberPlan,
-    () => computeWorkspaceRoot(repo.path, pathSettings),
-    gitExecOptions.wslDistro
-  )
   const chosenBasePromise = taskFolderAnchorBases(
     repo.path,
     anchorMemberPlan?.anchor,
@@ -201,6 +207,8 @@ async function performRuntimeLocalWorktreeCreate<T>(
     fetchMissingBase: args.fetchMissingBase,
     timing: args.timing
   })
+  const workspaceRoot =
+    taskFolderWorkspaceRoot ?? (await computeWorkspaceRootAsync(repo.path, pathSettings))
   const resolveCandidate = () =>
     args.timing.time('resolve_name', () =>
       resolveRuntimeLocalWorktreeCreateCandidate({
@@ -208,7 +216,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
         repo,
         settings,
         worktreePathSettings: pathSettings,
-        workspaceRoot: computeWorkspaceRoot(repo.path, pathSettings),
+        workspaceRoot,
         username,
         hasGitCompanion: hasGitCompanion(anchorMemberPlan),
         store,
@@ -261,7 +269,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
       store,
       settings,
       base,
-      workspaceRoot: computeWorkspaceRoot(repo.path, pathSettings),
+      workspaceRoot,
       branchName: candidate.branchName,
       worktreePath: effectiveWorktreePath,
       effectiveSanitizedName: candidate.effectiveSanitizedName,
