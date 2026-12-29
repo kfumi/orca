@@ -1,45 +1,70 @@
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 import type { ProjectMemberCheckoutMode } from '../../../../../shared/project/project-config-types'
 
-type MemberDraft = {
+export type MemberDraft = {
   memberBaseBranches?: Record<string, string>
   memberCheckoutModes?: Record<string, ProjectMemberCheckoutMode>
   selectedGitMemberIds?: string[]
 }
 
-const drafts = new Map<string, MemberDraft>()
+export type SavedMemberBranches = { projectId: string; draft: MemberDraft }
+
+/** Whose picks they are: a start page's, by its draft scope, or null for the dialog's. */
+type MemberForm = string | null
+
+const drafts = new Map<MemberForm, Map<string, MemberDraft>>()
 const listeners = createListenerSet()
 const EMPTY_DRAFT: MemberDraft = Object.freeze({})
 
 export const subscribeComposerMemberBaseBranches = listeners.subscribe
 
-export function getComposerMemberDraft(projectId: string | null | undefined): MemberDraft {
-  return (projectId && drafts.get(projectId)) || EMPTY_DRAFT
+export function getComposerMemberDraft(
+  form: MemberForm,
+  projectId: string | null | undefined
+): MemberDraft {
+  return (projectId && drafts.get(form)?.get(projectId)) || EMPTY_DRAFT
+}
+
+function keepDraft(form: MemberForm, projectId: string, draft: MemberDraft): void {
+  drafts.set(form, (drafts.get(form) ?? new Map<string, MemberDraft>()).set(projectId, draft))
+  listeners.notify()
+}
+
+/** Puts a saved draft's picks back, unless the user picked here already. */
+export function restoreComposerMemberDraft(
+  form: MemberForm,
+  projectId: string,
+  draft: MemberDraft
+): void {
+  if (!drafts.get(form)?.has(projectId)) {
+    keepDraft(form, projectId, draft)
+  }
 }
 
 export function setComposerMemberBaseBranch(
+  form: MemberForm,
   projectId: string,
   memberId: string,
   value: string
 ): void {
-  const current = getComposerMemberDraft(projectId)
+  const current = getComposerMemberDraft(form, projectId)
   const next = { ...current.memberBaseBranches }
   if (value.trim()) {
     next[memberId] = value.trim()
   } else {
     delete next[memberId]
   }
-  drafts.set(projectId, { ...current, memberBaseBranches: next })
-  listeners.notify()
+  keepDraft(form, projectId, { ...current, memberBaseBranches: next })
 }
 
 export function setComposerMemberCheckoutMode(
+  form: MemberForm,
   projectId: string,
   memberId: string,
   mode: ProjectMemberCheckoutMode,
   memberDefaultMode?: ProjectMemberCheckoutMode
 ): void {
-  const current = getComposerMemberDraft(projectId)
+  const current = getComposerMemberDraft(form, projectId)
   const next = { ...current.memberCheckoutModes }
   const normalizedDefault: ProjectMemberCheckoutMode = memberDefaultMode ?? 'worktree'
   if (mode === normalizedDefault) {
@@ -47,18 +72,29 @@ export function setComposerMemberCheckoutMode(
   } else {
     next[memberId] = mode
   }
-  drafts.set(projectId, { ...current, memberCheckoutModes: next })
-  listeners.notify()
+  keepDraft(form, projectId, { ...current, memberCheckoutModes: next })
 }
 
-export function setComposerGitMembers(projectId: string, selectedGitMemberIds: string[]): void {
-  const current = getComposerMemberDraft(projectId)
-  drafts.set(projectId, { ...current, selectedGitMemberIds })
-  listeners.notify()
+export function setComposerGitMembers(
+  form: MemberForm,
+  projectId: string,
+  selectedGitMemberIds: string[]
+): void {
+  keepDraft(form, projectId, { ...getComposerMemberDraft(form, projectId), selectedGitMemberIds })
 }
 
-export function clearComposerMemberBaseBranches(projectId: string | null | undefined): void {
-  if (projectId && drafts.delete(projectId)) {
+export function clearComposerMemberBaseBranches(
+  form: MemberForm,
+  projectId: string | null | undefined
+): void {
+  if (projectId && drafts.get(form)?.delete(projectId)) {
+    listeners.notify()
+  }
+}
+
+/** Drops a form's picks for every project. */
+export function clearComposerFormMemberDrafts(form: MemberForm): void {
+  if (drafts.delete(form)) {
     listeners.notify()
   }
 }

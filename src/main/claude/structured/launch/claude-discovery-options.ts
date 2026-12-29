@@ -18,6 +18,8 @@ export type ClaudeDiscoveryOptions = {
 export function claudeDiscoveryOptions(input: {
   /** The user's saved Arguments for Claude. */
   configuredArgs: readonly string[]
+  /** The home Claude runs with. */
+  homePath: string | undefined
   /** Visuals, when on: the bundled plugin (null when the CLI takes no plugin folders), and the
    *  chat's own scratch folder, for its launch only, which holds the chat's output, not skills. */
   visuals?: { pluginDir: string | null; scratchDirectory?: string } | null
@@ -25,7 +27,7 @@ export function claudeDiscoveryOptions(input: {
   /** External project member directories granted to a default-workspace chat. */
   projectMemberDirectories?: readonly string[]
 }): ClaudeDiscoveryOptions {
-  const configured = claudeStructuredLaunchArgs(input.configuredArgs)
+  const configured = claudeStructuredLaunchArgs(input.configuredArgs, input.homePath)
   return {
     additionalDirectories: [
       ...new Set([

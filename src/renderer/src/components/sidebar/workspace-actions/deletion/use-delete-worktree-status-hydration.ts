@@ -1,9 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import {
   getTaskFolderStatus,
   taskFolderSourceControlTarget
@@ -12,7 +9,7 @@ import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority
 import { parseStatusChar } from '../../../../../../shared/git/status/git-status-porcelain-parser'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
+import { catalogRemovalHostId } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isInPlaceSymlinkMember } from '../../../../../../shared/project/task-folder/task-folder-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -29,22 +26,15 @@ export function resolveDeleteTargetGitContext(
   target: Worktree,
   repos: readonly Repo[]
 ): RuntimeGitContext | null {
-  const owner = target.hostId
-    ? findRepoForHost(repos, target.repoId, { hostId: target.hostId })
-    : undefined
-  const ownerTarget = target.hostId
-    ? ipcOrRuntimeTargetForHostId(target.hostId)
-    : runtimeTargetForWorkspaceOwner(useAppStore.getState(), { workspaceId: target.id })
-  if (!ownerTarget) {
+  const copy = resolveWorktreeGitCopyNow(target.id, catalogRemovalHostId({ repos }, target))
+  if (!copy) {
     return null
   }
   return {
-    target: ownerTarget,
+    target: copy.transport,
     worktreeId: target.id,
     worktreePath: target.path,
-    connectionId: target.hostId
-      ? (owner?.connectionId ?? undefined)
-      : (getConnectionId(target.id) ?? undefined)
+    connectionId: copy.connectionId
   }
 }
 
@@ -109,14 +99,13 @@ export function useDeleteWorktreeStatusHydration({
   isOpen,
   deleteTargets,
   visibleTargets,
-  repoMap
+  repos
 }: {
   isOpen: boolean
   deleteTargets: readonly Worktree[]
   visibleTargets: readonly Worktree[]
-  repoMap: ReadonlyMap<string, Repo>
+  repos: readonly Repo[]
 }): ReadonlyMap<string, GitStatusResult['entries'] | null> {
-  const repos = useAppStoreKey('repos')
   const generation = isOpen
     ? deleteTargets
         .map((target) =>
@@ -129,7 +118,7 @@ export function useDeleteWorktreeStatusHydration({
               checkoutPath,
               checkoutMode
             ]),
-            isFolderWorkspace: isFolderWorkspaceDelete(repoMap, target),
+            isFolderWorkspace: isFolderWorkspaceDelete(repos, target),
             context: resolveDeleteTargetGitContext(target, repos)
           })
         )
@@ -144,7 +133,7 @@ export function useDeleteWorktreeStatusHydration({
     const currentState = useAppStore.getState()
     const targets = orderDeleteWorktreeStatusHydrationTargets({
       targets: deleteTargets.filter(
-        (target) => !target.isMainWorktree && !isFolderWorkspaceDelete(repoMap, target)
+        (target) => !target.isMainWorktree && !isFolderWorkspaceDelete(repos, target)
       ),
       visibleTargets,
       activeWorktreeId: currentState.activeWorktreeId,

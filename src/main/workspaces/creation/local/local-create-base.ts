@@ -1,4 +1,4 @@
-import type { WorktreeCreateBaseFallback } from '../../../../shared/worktree/create-types'
+import type { WorktreeCreateBaseFallback } from '#shared/worktree/create-types'
 import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
 import { readDefaultBaseRefWithLocalGit } from '../../../git/refs/resolution/repo-default-base-ref'
 import {
@@ -94,7 +94,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
       resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
       gitOptions: create.gitOptions,
-      probes: create.runtime.remoteFetches
+      probes: create.runtime.parts.workspaces.remoteFetches
     })
   )
   const [username, branchSettings, chosenBase] = await Promise.all([
@@ -118,7 +118,11 @@ export async function startLocalCreateBase(
   const { repo, runtime, gitOptionArgs } = create
   const remoteTrackingBase =
     trackingBase ??
-    (await runtime.remoteFetches.resolveRemoteTrackingBase(repo.path, baseBranch, ...gitOptionArgs))
+    (await runtime.parts.workspaces.remoteFetches.resolveRemoteTrackingBase(
+      repo.path,
+      baseBranch,
+      ...gitOptionArgs
+    ))
   if (!remoteTrackingBase) {
     return startUntrackedBase(create, baseBranch)
   }
@@ -160,7 +164,7 @@ async function startUntrackedBase(
   const legacyFetch = fetchMissingCreateBase(
     repo,
     baseBranch,
-    runtime.remoteFetches,
+    runtime.parts.workspaces.remoteFetches,
     ...gitOptionArgs
   ).catch(() => undefined)
   const remoteTrackingBase = await resolveRemoteOnlyBase(
@@ -188,7 +192,7 @@ function refreshTrackingBase(
   { repo, runtime, gitOptionArgs }: LocalWorktreeCreate,
   base: RemoteTrackingBase
 ): Promise<RemoteFetchResult> {
-  return runtime.remoteFetches.getOrStartRemoteTrackingBaseRefresh(
+  return runtime.parts.workspaces.remoteFetches.getOrStartRemoteTrackingBaseRefresh(
     repo.path,
     base,
     ...gitOptionArgs
@@ -200,7 +204,13 @@ async function hasTrackingRef(
   baseBranch: string,
   base: RemoteTrackingBase
 ): Promise<boolean> {
-  if (await runtime.remoteFetches.hasRemoteTrackingRef(repo.path, base, ...gitOptionArgs)) {
+  if (
+    await runtime.parts.workspaces.remoteFetches.hasRemoteTrackingRef(
+      repo.path,
+      base,
+      ...gitOptionArgs
+    )
+  ) {
     return true
   }
   // Confirm true absence before switching to a local fallback so a transient object read error never picks a different branch.

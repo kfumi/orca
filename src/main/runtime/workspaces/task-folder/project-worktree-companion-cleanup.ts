@@ -66,7 +66,8 @@ export async function assertStoredWorktreeCompanionsClean(
   anchorCheckoutPath: string,
   force?: boolean,
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
-  discardSubmoduleWork = false
+  discardSubmoduleWork = false,
+  checkForcedChanges = false
 ): Promise<void> {
   if (!store) {
     return
@@ -79,7 +80,8 @@ export async function assertStoredWorktreeCompanionsClean(
     members: meta.taskFolderMembers,
     anchorCheckoutPath,
     force,
-    discardSubmoduleWork
+    discardSubmoduleWork,
+    checkForcedChanges
   })
 }
 
@@ -90,6 +92,7 @@ export async function cleanupStoredWorktreeCompanions(
   options?: {
     force?: boolean
     discardSubmoduleWork?: boolean
+    keepCompanionChanges?: boolean
     deleteBranch?: boolean
     hostId?: ExecutionHostId
     isRetry?: boolean
@@ -109,6 +112,7 @@ export async function cleanupStoredWorktreeCompanions(
     anchorCheckoutPath,
     force: options?.force,
     discardSubmoduleWork: options?.discardSubmoduleWork,
+    keepCompanionChanges: options?.keepCompanionChanges,
     deleteBranch: options?.deleteBranch,
     isRetry: options?.isRetry,
     onRemainingMembers: (remaining) => {
@@ -133,6 +137,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
   anchorCheckoutPath: string
   force?: boolean
   discardSubmoduleWork?: boolean
+  keepCompanionChanges?: boolean
   forceBranchDelete?: boolean
   deleteBranch?: boolean
   isRetry?: boolean
@@ -211,7 +216,14 @@ export async function cleanupCompanionMembersForWorktree(args: {
           checkedOutBranch = await getGitCurrentBranchName(async (gitArgs) => ({
             stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
           }))
-          await assertCompanionSubmodulesSafe(member, args)
+          // Terminals wrote until teardown ended.
+          await (args.keepCompanionChanges
+            ? assertCompanionMembersCleanForRemoval({
+                ...args,
+                members: [member],
+                checkForcedChanges: true
+              })
+            : assertCompanionSubmodulesSafe(member, args))
           await removeCompanionCheckout(member, checkedOutBranch, args)
         } else if (!args.force) {
           // A moved checkout can still depend on its original registration and index.
@@ -219,7 +231,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
         } else if (await pathExists(member.sourcePath)) {
           await assertCompanionSubmodulesSafe(member, args)
           const wslDistro = parseWslUncPath(member.sourcePath)?.distro
-          const companionGitOptions = wslDistro ? { wslDistro } : {}
+          const companionGitOptions = wslDistro ? { wslDistro } : { keepDistrosStopped: true }
           await removeMissingWorktreeRegistration(member.sourcePath, member.checkoutPath, {
             ...companionGitOptions,
             force: args.force && args.discardSubmoduleWork === true,

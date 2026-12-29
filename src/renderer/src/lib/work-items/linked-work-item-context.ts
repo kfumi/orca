@@ -184,7 +184,7 @@ export function resolveQuickCreateLinkedWorkItemPrompt(
     | null
     | undefined,
   note: string,
-  initialPrompt?: string
+  typedPrompt = ''
 ): { prompt: string; draftPrompt: string | null } {
   const trimmedNote = note.trim()
   const linearBlock = isLinearWorkItemReference(linkedWorkItem)
@@ -197,15 +197,22 @@ export function resolveQuickCreateLinkedWorkItemPrompt(
     : null
   const linearDraft = linearBlock ? formatDraftContextBlock(linearBlock) : null
   const linkedUrl = linkedWorkItem?.url?.trim() || null
+  const task = typedPrompt.trim()
+  if (task) {
+    // Sent without review, so the item goes along as identity and link, never as provider prose.
+    return {
+      prompt: [task, linearBlock ?? linkedUrl].filter(Boolean).join('\n\n'),
+      draftPrompt: null
+    }
+  }
   const draftPrompt = linearDraft
     ? [trimmedNote, linearDraft].filter(Boolean).join('\n\n')
     : linkedUrl
       ? [trimmedNote, linkedUrl].filter(Boolean).join('\n\n')
       : null
   const isLinearTypedOnly = linkedWorkItem?.number === 0 && Boolean(trimmedNote) && !draftPrompt
-  const fallbackPrompt = !draftPrompt && initialPrompt ? initialPrompt.trim() : ''
   return {
-    prompt: isLinearTypedOnly ? trimmedNote : fallbackPrompt,
+    prompt: isLinearTypedOnly ? trimmedNote : '',
     draftPrompt
   }
 }

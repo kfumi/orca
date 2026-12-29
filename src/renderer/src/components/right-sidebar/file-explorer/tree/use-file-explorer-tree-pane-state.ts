@@ -16,6 +16,7 @@ import { useWorktreeGitStatusMaps } from '@/lib/source-control/paths/use-worktre
 import { useFileDeletion } from '../mutations/useFileDeletion'
 import { useFileExplorerDragDrop } from '../mutations/useFileExplorerDragDrop'
 import { useFileExplorerHandlers } from '../mutations/useFileExplorerHandlers'
+import { useOpenedLinkClickGuard } from '../mutations/use-opened-link-click-guard'
 import { useFileExplorerImport } from '../mutations/useFileExplorerImport'
 import type { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
 import { useFileExplorerNodeCommands } from '../mutations/use-file-explorer-node-commands'
@@ -233,7 +234,6 @@ export function useFileExplorerTreePaneState({
     worktreePath: visibleFilesWorktreePath,
     worktreeId: activeWorktreeId,
     refreshDir,
-    clearNativeDragState: dragDrop.clearNativeDragState,
     setSelectedPath: setSingleSelectedPath,
     operationOwner: rootCache?.operationOwner
   })
@@ -268,6 +268,16 @@ export function useFileExplorerTreePaneState({
     loadMoreDir
   })
 
+  const { followOpenedLink } = rowScrolling
+  const { noteOpenedLink, isClickOnRowMovedByOpenedLink } = useOpenedLinkClickGuard()
+  const markOpenedLinkAsDirectory = useCallback(
+    (path: string) => {
+      markPathAsDirectory(path)
+      followOpenedLink(path)
+      noteOpenedLink(path)
+    },
+    [followOpenedLink, markPathAsDirectory, noteOpenedLink]
+  )
   const handlers = useFileExplorerHandlers({
     activeWorktreeId,
     runtimeEnvironmentId: ownerRuntimeEnvironmentId,
@@ -276,7 +286,7 @@ export function useFileExplorerTreePaneState({
     toggleDir,
     loadDir,
     statPath,
-    markPathAsDirectory,
+    markPathAsDirectory: markOpenedLinkAsDirectory,
     setSelectedPath: setSingleSelectedPath
   })
 
@@ -297,6 +307,8 @@ export function useFileExplorerTreePaneState({
     requestDeleteAll: deletion.requestDeleteAll,
     refreshDir,
     handleClick: handlers.handleClick,
+    handleDoubleClick: handlers.handleDoubleClick,
+    isClickOnRowMovedByOpenedLink,
     toggleDir,
     scrollToIndex: rowScrolling.scrollToIndex,
     onOpenSearch,

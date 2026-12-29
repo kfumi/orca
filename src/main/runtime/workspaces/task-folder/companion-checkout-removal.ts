@@ -3,6 +3,8 @@ import path from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import { isSubmoduleWorktreeRemovalRefusal } from '#shared/worktree/removal/removal'
+import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
 import {
   isInPlaceSymlinkMember,
   type TaskFolderMemberCheckout
@@ -12,7 +14,10 @@ import {
   preserveDetachedHeadBeforeWorktreeRemoval,
   readDetachedHeadBeforeRemoval
 } from '../../../git/worktrees/removal/detached-worktree-head-preservation'
-import { REMOVAL_STAT_ARGS } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import {
+  UNFORCED_WORKTREE_REMOVE_ARGS,
+  recheckSubmoduleCheckoutBeforeForce
+} from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { readRepoCommonDirFromGit } from '../../../git/worktrees/catalog/worktree-list-reader'
 import { isQuietGitControlFlowExit } from '../../../git/command-runner/host-routing/git-command-resolution'
 import { localGitRuntimeDistro } from '../../../git/command-runner/host-routing/local-git-runtime-route'
@@ -29,7 +34,7 @@ import { removeSymlinkOrJunction } from './task-folder-symlink'
 export async function removeCompanionCheckout(
   member: TaskFolderMemberCheckout,
   checkedOutBranch: string | null,
-  { force }: { force?: boolean }
+  { force, keepCompanionChanges }: { force?: boolean; keepCompanionChanges?: boolean }
 ): Promise<void> {
   const { sourcePath, checkoutPath } = member
   if (isInPlaceSymlinkMember(member)) {
@@ -47,10 +52,27 @@ export async function removeCompanionCheckout(
   if (!checkedOutBranch) {
     await saveDetachedCommits(sourcePath, checkoutPath, force)
   }
-  const removeArgs = force
-    ? ['worktree', 'remove', '--force']
-    : [...REMOVAL_STAT_ARGS, 'worktree', 'remove']
-  await runTaskFolderGit(sourcePath, [...removeArgs, '--', checkoutPath])
+  const remove = (args: readonly string[]) =>
+    runTaskFolderGit(sourcePath, [...args, '--', checkoutPath])
+  const forceArgs = ['worktree', 'remove', '--force']
+  if (force && !keepCompanionChanges) {
+    await remove(forceArgs)
+    return
+  }
+  try {
+    await remove(UNFORCED_WORKTREE_REMOVE_ARGS)
+  } catch (error) {
+    // Git refuses every checkout holding submodules; force only after rechecking nothing would be lost.
+    const wslDistro = parseWslUncPath(checkoutPath)?.distro
+    if (
+      !keepCompanionChanges ||
+      !isSubmoduleWorktreeRemovalRefusal(readGitCommandFailureText(error)) ||
+      !(await recheckSubmoduleCheckoutBeforeForce(checkoutPath, wslDistro ? { wslDistro } : {}))
+    ) {
+      throw error
+    }
+    await remove(forceArgs)
+  }
 }
 
 async function saveDetachedCommits(
