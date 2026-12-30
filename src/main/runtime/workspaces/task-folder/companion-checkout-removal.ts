@@ -1,15 +1,15 @@
 import fs, { realpath } from 'node:fs/promises'
 import path from 'node:path'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
-import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { resolveGitCommonDirectory } from '#shared/git/metadata/git-common-directory'
+import { parseWslUncPath, toLinuxPath } from '#shared/file-access/wsl-paths'
 import { isSubmoduleWorktreeRemovalRefusal } from '#shared/worktree/removal/removal'
 import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
 import {
   isInPlaceSymlinkMember,
   type TaskFolderMemberCheckout
-} from '../../../../shared/project/task-folder/task-folder-types'
-import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/project/task-folder/task-folder-types'
+import { rethrowWslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import {
   preserveDetachedHeadBeforeWorktreeRemoval,
   readDetachedHeadBeforeRemoval

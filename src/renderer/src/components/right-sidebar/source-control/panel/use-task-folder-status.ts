@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
+import type { MultiRepoWorkspaceStatusSnapshot } from '#shared/project/source-control/multi-repo-source-control-types'
 import {
   isInPlaceSymlinkMember,
   type TaskFolderMemberCheckout
-} from '../../../../../../shared/project/task-folder/task-folder-types'
+} from '#shared/project/task-folder/task-folder-types'
 import {
   normalizeRuntimePathForLocalPlatform,
   isWindowsAbsolutePathLike,
   foldDarwinPrivateTmp
-} from '../../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   getTaskFolderStatus,
   isUnknownTaskFolderMethodError,

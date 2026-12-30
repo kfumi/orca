@@ -9,13 +9,6 @@ import type { ProjectHostSetupTarget } from './host-setup/project-host-setup-tar
 import type { ProjectConfig, ProjectMember } from './project-config-types'
 import type { ProjectCloudTarget } from './cloud/project-cloud-target-types'
 
-export type {
-  ProjectCloudExternalVaultConfig,
-  ProjectCloudMachineSize,
-  ProjectCloudSecretProviderMode,
-  ProjectCloudTarget
-} from './cloud/project-cloud-target-types'
-
 export { PROJECT_MEMBER_CHECKOUT_MODES } from './project-config-types'
 
 export type {

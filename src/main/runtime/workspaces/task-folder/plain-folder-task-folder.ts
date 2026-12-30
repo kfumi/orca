@@ -5,8 +5,8 @@ import {
   isInPlaceSymlinkMember,
   type TaskFolderMemberCheckout,
   type TaskFolderRecord
-} from '../../../../shared/project/task-folder/task-folder-types'
-import { englishTranslate } from '../../../../shared/i18n/english-translate'
+} from '#shared/project/task-folder/task-folder-types'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { copyCompanionIncludedFiles } from './task-folder-include-copy'
 import {
